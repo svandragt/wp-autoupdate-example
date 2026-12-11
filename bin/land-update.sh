@@ -2,7 +2,7 @@
 # Last step of the nightly workflow. Compares composer.lock with the committed one, then:
 #   every step succeeded: commits the new lock to the branch the run started from
 #   a step failed:        pushes the new lock to auto-update/<date>-<run id> and opens a pull request
-# UPDATE, AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. A step that did not succeed or skip failed.
+# UPDATE, AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. Any outcome but "success", including a skip, is a failure.
 # The new lock also goes to a pull request when the branch moved during the run, because it was tested against the old branch.
 # Fails the run when a step failed.
 set -euo pipefail
@@ -13,7 +13,7 @@ export GIT_{AUTHOR,COMMITTER}_NAME="github-actions[bot]" GIT_{AUTHOR,COMMITTER}_
 declare -A labels=([UPDATE]="Composer update" [AUDIT]="Audit" [SETUP]="Set up test site" [SMOKE]="Smoke test")
 failed=""
 for step in UPDATE AUDIT SETUP SMOKE; do
-	case "${!step}" in success | skipped) ;; *) failed+="${labels[$step]}, " ;; esac
+	if [ "${!step}" != success ]; then failed+="${labels[$step]}, "; fi
 done
 failed=${failed%, }
 # The steps after a failed update are skipped, so the update is the only failure worth naming.

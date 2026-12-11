@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      lock-sha: ${{ steps.update.outputs.lock-sha }}
       update: ${{ steps.update.outcome }}
       audit: ${{ steps.audit.outcome }}
       setup: ${{ steps.setup.outcome }}
@@ -39,7 +40,10 @@ jobs:
           coverage: none
       - name: Update
         id: update
-        run: composer update --no-interaction --no-progress
+        # A step output cannot change after its step ends, so the land job can check the artifact against it.
+        run: |
+          composer update --no-interaction --no-progress
+          echo "lock-sha=$(sha256sum composer.lock | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Uploaded before any plugin or WordPress code runs, so that code cannot change the lock that lands.
       # Also runs after a failed update, so the land job reports it with a message.
       - name: Upload composer.lock
@@ -88,7 +92,12 @@ jobs:
           path: ${{ runner.temp }}/artifact
       # Take only composer.lock, so the artifact cannot replace the script below or anything in .git.
       - name: Copy composer.lock
-        run: cp "$RUNNER_TEMP/artifact/composer.lock" composer.lock
+        if: needs.update.outputs.lock-sha != ''
+        env:
+          LOCK_SHA: ${{ needs.update.outputs.lock-sha }}
+        run: |
+          echo "$LOCK_SHA  $RUNNER_TEMP/artifact/composer.lock" | sha256sum --check --strict
+          cp "$RUNNER_TEMP/artifact/composer.lock" composer.lock
       - name: Land the update
         env:
           GH_TOKEN: ${{ github.token }}
