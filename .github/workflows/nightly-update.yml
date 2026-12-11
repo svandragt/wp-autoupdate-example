@@ -40,6 +40,15 @@ jobs:
       - name: Update
         id: update
         run: composer update --no-interaction --no-progress
+      # Uploaded before any plugin or WordPress code runs, so that code cannot change the lock that lands.
+      # Also runs after a failed update, so the land job reports it with a message.
+      - name: Upload composer.lock
+        if: ${{ !cancelled() && hashFiles('composer.lock') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: composer-lock
+          path: composer.lock
+          retention-days: 1
       # Audit, set up and smoke test carry on after a failure, so the land job can open a pull request.
       - name: Audit
         id: audit
@@ -61,14 +70,6 @@ jobs:
         if: steps.setup.outcome == 'success'
         continue-on-error: true
         run: tests/smoke.sh
-      # Also runs after a failure, so the land job reports a failed update with a message.
-      - name: Upload composer.lock
-        if: ${{ !cancelled() && hashFiles('composer.lock') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: composer-lock
-          path: composer.lock
-          retention-days: 1
 
   land:
     needs: update
@@ -84,6 +85,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: composer-lock
+          path: ${{ runner.temp }}/artifact
+      # Take only composer.lock, so the artifact cannot replace the script below or anything in .git.
+      - name: Copy composer.lock
+        run: cp "$RUNNER_TEMP/artifact/composer.lock" composer.lock
       - name: Land the update
         env:
           GH_TOKEN: ${{ github.token }}

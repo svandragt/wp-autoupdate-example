@@ -2,8 +2,8 @@
 # Last step of the nightly workflow. Compares composer.lock with the committed one, then:
 #   every step succeeded: commits the new lock to the branch the run started from
 #   a step failed:        pushes the new lock to auto-update/<date>-<run id> and opens a pull request
-# UPDATE, AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. Any outcome but "success" is a failure.
-# The new lock also goes to a pull request when it does not rebase onto the branch, which has moved on.
+# UPDATE, AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. A step that did not succeed or skip failed.
+# The new lock also goes to a pull request when the branch moved during the run, because it was tested against the old branch.
 # Fails the run when a step failed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,7 +13,7 @@ export GIT_{AUTHOR,COMMITTER}_NAME="github-actions[bot]" GIT_{AUTHOR,COMMITTER}_
 declare -A labels=([UPDATE]="Composer update" [AUDIT]="Audit" [SETUP]="Set up test site" [SMOKE]="Smoke test")
 failed=""
 for step in UPDATE AUDIT SETUP SMOKE; do
-	if [ "${!step}" != success ]; then failed+="${labels[$step]}, "; fi
+	case "${!step}" in success | skipped) ;; *) failed+="${labels[$step]}, " ;; esac
 done
 failed=${failed%, }
 # The steps after a failed update are skipped, so the update is the only failure worth naming.
@@ -29,16 +29,16 @@ changes=$(jq -rn --slurpfile old <(git show HEAD:composer.lock) --slurpfile new 
 	def versions: [.packages[], (."packages-dev" // [])[]] | map({key: .name, value: .version}) | from_entries;
 	($old[0] | versions) as $o | ($new[0] | versions) as $n
 	| ($o + $n | keys[]) | select($o[.] != $n[.])
-	| "\(.): \($o[.] // "none") -> \($n[.] // "none")"')
+	| "\(.): \($o[.] // "none") -> \($n[.] // "none")" | gsub("[[:cntrl:]]"; "")')
 echo "$changes"
 git commit --quiet -m "Update dependencies" -m "$changes" composer.lock
 
 if [ -z "$failed" ]; then
-	if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+	# A push that is not a fast-forward fails, so a lock tested against the old branch never lands.
+	if git push origin "HEAD:$GITHUB_REF_NAME"; then
 		exit 0
 	fi
-	git rebase --abort || true
-	failed="Rebase onto $GITHUB_REF_NAME"
+	failed="Push to $GITHUB_REF_NAME (it moved during the run, or the push was refused)"
 fi
 
 branch="auto-update/$(date -u +%F)-$GITHUB_RUN_ID"
