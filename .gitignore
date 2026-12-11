@@ -1,0 +1,7 @@
+/wp/
+/vendor/
+/wp-content/plugins/*
+/wp-content/themes/*
+/wp-content/uploads/
+/wp-content/db.php
+/wp-content/debug.log

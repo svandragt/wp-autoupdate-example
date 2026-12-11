@@ -1,0 +1,10 @@
+{
+  "name": "acme/acme-example",
+  "description": "Example bespoke plugin, installed by Composer like any other plugin.",
+  "type": "wordpress-plugin",
+  "version": "1.0.0",
+  "require": {
+    "php": ">=8.3",
+    "composer/installers": "^2.3"
+  }
+}

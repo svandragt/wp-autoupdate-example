@@ -1,0 +1,62 @@
+# WordPress with automatic Composer updates
+
+This template is a WordPress multisite where Composer installs all code: core, plugins, a theme and your own plugins. A nightly GitHub Actions workflow updates the packages, tests the result and commits it when the tests pass. A bad update goes to a pull request instead of `main`.
+
+## How updates flow
+
+Every constraint in `composer.json` uses a caret (`^`), so `composer update` installs minor and patch releases only.
+
+- **Nightly.** At 02:30 UTC, and when you select **Run workflow** for "Nightly update", the workflow runs `composer update`, `composer audit` and the [smoke tests](#run-the-smoke-tests-locally).
+- **All checks pass.** The workflow commits the new `composer.lock` to `main`. The commit message lists the changed packages.
+- **A check fails.** The workflow pushes the new lock to a branch named `auto-update/<date>-<run id>` and opens a pull request that names the failed step. `main` does not change.
+- **Major versions.** The nightly run never installs them. Dependabot opens a pull request for each one, checked weekly, and the run summary lists them under "Major updates". Merge the pull request when you are ready.
+- **Known vulnerabilities.** `composer audit --locked` checks the lock against the [WP Sec Adv](https://github.com/typisttech/wpsecadv) feed, which republishes Wordfence data. A vulnerable version fails the run. Composer also refuses to install a vulnerable version during `composer update`.
+- **Every push and pull request.** The "Test" workflow runs the same audit and smoke tests on the committed lock. Commits that the nightly workflow pushes do not start it, because GitHub does not start workflows from pushes made with the workflow token. The nightly run has already run the same checks.
+
+Dependabot also opens pull requests that update the pinned versions of the GitHub Actions.
+
+One advisory is ignored in `composer.json`: it affects every WordPress version and has no fix. Remove the `policy.advisories.ignore-id` entry once core is patched. Composer 2.10 or later reads that setting.
+
+## Start a new site from this template
+
+1. Select **Use this template** and create a private repository.
+2. In the new repository, go to **Settings > Actions > General > Workflow permissions** and select **Allow GitHub Actions to create and approve pull requests**. A new repository has this off, and the nightly workflow needs it to open the pull request for a failed update.
+3. Replace `acme` in `composer.json` and in `packages/acme-example` with your own vendor name.
+4. Set the environment variables that `wp-config.php` reads: `WP_HOME`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and the eight keys and salts (`AUTH_KEY` and so on). WordPress refuses to start without the keys, unless `WP_ENVIRONMENT_TYPE` is `local`. After you install the network, also set `WP_MULTISITE=1`.
+
+## Add a plugin from wordpress.org
+
+```sh
+composer require wpackagist-plugin/<slug>
+```
+
+Commit `composer.json` and `composer.lock`. Composer installs the plugin into `wp-content/plugins/`. The test site activates every installed plugin for the network, so the smoke tests cover the new plugin. The same command with `wpackagist-theme/<slug>` adds a theme.
+
+## Add a bespoke plugin
+
+1. Create `packages/<name>/composer.json` with `"name": "acme/<name>"`, `"type": "wordpress-plugin"` and a `"version"`.
+2. Add the plugin's main PHP file next to it.
+3. Run `composer require acme/<name>:^1.0`.
+
+Composer links the directory into `wp-content/plugins/<name>`, so you edit the plugin in `packages/`.
+
+## Run the smoke tests locally
+
+You need PHP 8.3, Composer 2.10 or later, and a MySQL or MariaDB server with its `mysql` client.
+
+```sh
+composer install
+bin/setup-test-site.sh
+tests/smoke.sh
+```
+
+The setup script drops and recreates the database, installs a multisite with one subsite, and starts `php -S` on `http://localhost:8080`. It prints the server's process ID, which you pass to `kill` when you finish. Set `WP_HOME` to use another address and `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` to use another database. The defaults are `127.0.0.1`, `root`, an empty password and `wordpress`.
+
+The smoke tests request the main site, the subsite, a page, the login form and the REST API. Each must return HTTP 200 and contain an expected string. The tests also fail when `wp-content/debug.log` contains a PHP fatal error or parse error.
+
+## Limits
+
+- The smoke tests catch fatal errors and white screens. They do not catch layout problems or JavaScript errors.
+- The repository has no deploy step. The example stops at a green `main`. The web server also needs the multisite rewrite rules, which `bin/router.php` shows for the test server.
+- Many plugins ignore semantic versioning, so a caret constraint can hold back a security fix that ships in a new major version. The audit catches this only when the vulnerability is known.
+- GitHub disables scheduled workflows after 60 days without repository activity. Nightly commits count as activity only while updates keep arriving.

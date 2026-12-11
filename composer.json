@@ -1,0 +1,72 @@
+{
+  "name": "acme/wp-autoupdate-example",
+  "description": "WordPress multisite where Composer owns all code and a nightly workflow updates it.",
+  "type": "project",
+  "repositories": [
+    {
+      "type": "composer",
+      "url": "https://wpackagist.org",
+      "only": [
+        "wpackagist-plugin/*",
+        "wpackagist-theme/*"
+      ]
+    },
+    {
+      "type": "path",
+      "url": "packages/*"
+    },
+    {
+      "name": "wpsecadv",
+      "type": "composer",
+      "url": "https://repo-wpsecadv.typist.tech",
+      "only": [
+        "wpackagist-plugin/*",
+        "wpackagist-theme/*",
+        "roots/wordpress-full",
+        "roots/wordpress-no-content"
+      ]
+    }
+  ],
+  "require": {
+    "php": ">=8.3",
+    "composer/installers": "^2.3",
+    "roots/wordpress": "^6.9",
+    "wpackagist-plugin/query-monitor": "^3.17",
+    "wpackagist-plugin/classic-editor": "^1.6",
+    "wpackagist-theme/twentytwentyfive": "^1.2",
+    "acme/acme-example": "^1.0"
+  },
+  "require-dev": {
+    "wp-cli/wp-cli-bundle": "^2.11"
+  },
+  "config": {
+    "platform": {
+      "php": "8.3"
+    },
+    "allow-plugins": {
+      "composer/installers": true,
+      "roots/wordpress-core-installer": true
+    },
+    "sort-packages": true,
+    "policy": {
+      "advisories": {
+        "ignore-id": {
+          "WPSECADV/WF/9fda5e15-fdf9-4b67-93d3-2dbfa94aefe9/wordpress": {
+            "reason": "Affects every WordPress version and has no fix (cleartext wp_signups.activation_key). Remove this entry once core is patched."
+          }
+        }
+      }
+    }
+  },
+  "extra": {
+    "wordpress-install-dir": "wp",
+    "installer-paths": {
+      "wp-content/plugins/{$name}/": [
+        "type:wordpress-plugin"
+      ],
+      "wp-content/themes/{$name}/": [
+        "type:wordpress-theme"
+      ]
+    }
+  }
+}

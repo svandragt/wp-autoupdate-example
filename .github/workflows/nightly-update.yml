@@ -1,0 +1,56 @@
+name: Nightly update
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    env:
+      # The MySQL service on the runner image has the root password "root".
+      DB_USER: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: composer:v2
+          coverage: none
+      - name: Update
+        run: composer update --no-interaction --no-progress
+      # Audit, set up and smoke test carry on after a failure, so bin/land-update.sh can open a pull request.
+      - name: Audit
+        id: audit
+        continue-on-error: true
+        run: composer audit --locked
+      - name: Major updates
+        run: |
+          majors=$(composer outdated --direct --major-only)
+          # shellcheck disable=SC2016 # The backticks are Markdown.
+          printf '### Major updates\n\n```\n%s\n```\n' "${majors:-None.}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Start MySQL
+        run: sudo systemctl start mysql.service
+      - name: Set up test site
+        id: setup
+        continue-on-error: true
+        run: bin/setup-test-site.sh
+      - name: Smoke test
+        id: smoke
+        if: steps.setup.outcome == 'success'
+        continue-on-error: true
+        run: tests/smoke.sh
+      - name: Land the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIT: ${{ steps.audit.outcome }}
+          SETUP: ${{ steps.setup.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+        run: bin/land-update.sh
