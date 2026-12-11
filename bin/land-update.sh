@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # Last step of the nightly workflow. Compares composer.lock with the committed one, then:
-#   all checks passed: commits the new lock to the branch the run started from
-#   a check failed:    pushes the new lock to auto-update/<date>-<run id> and opens a pull request
-# AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. Fails the run when a check failed.
+#   every step succeeded: commits the new lock to the branch the run started from
+#   a step failed:        pushes the new lock to auto-update/<date>-<run id> and opens a pull request
+# UPDATE, AUDIT, SETUP and SMOKE hold the outcome of those workflow steps. Any outcome but "success" is a failure.
+# The new lock also goes to a pull request when it does not rebase onto the branch, which has moved on.
+# Fails the run when a step failed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-declare -A labels=([AUDIT]="Audit" [SETUP]="Set up test site" [SMOKE]="Smoke test")
+export GIT_{AUTHOR,COMMITTER}_NAME="github-actions[bot]" GIT_{AUTHOR,COMMITTER}_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+
+declare -A labels=([UPDATE]="Composer update" [AUDIT]="Audit" [SETUP]="Set up test site" [SMOKE]="Smoke test")
 failed=""
-for step in AUDIT SETUP SMOKE; do
-	if [ "${!step}" = failure ]; then failed+="${labels[$step]}, "; fi
+for step in UPDATE AUDIT SETUP SMOKE; do
+	if [ "${!step}" != success ]; then failed+="${labels[$step]}, "; fi
 done
 failed=${failed%, }
+# The steps after a failed update are skipped, so the update is the only failure worth naming.
+[ "$UPDATE" = success ] || failed=${labels[UPDATE]}
 
 if git diff --quiet composer.lock; then
 	echo "composer.lock is unchanged."
@@ -25,21 +31,18 @@ changes=$(jq -rn --slurpfile old <(git show HEAD:composer.lock) --slurpfile new 
 	| ($o + $n | keys[]) | select($o[.] != $n[.])
 	| "\(.): \($o[.] // "none") -> \($n[.] // "none")"')
 echo "$changes"
-
-commit() {
-	git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-		commit --quiet -m "Update dependencies" -m "$changes" composer.lock
-}
+git commit --quiet -m "Update dependencies" -m "$changes" composer.lock
 
 if [ -z "$failed" ]; then
-	commit
-	git push origin "HEAD:$GITHUB_REF_NAME"
-	exit 0
+	if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+		exit 0
+	fi
+	git rebase --abort || true
+	failed="Rebase onto $GITHUB_REF_NAME"
 fi
 
 branch="auto-update/$(date -u +%F)-$GITHUB_RUN_ID"
 git switch --quiet --create "$branch"
-commit
 git push origin "$branch"
 gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "Dependency update failed: $failed" --body "$(
 	printf 'Failed: %s\n\nRun: %s/%s/actions/runs/%s\n\nUpdated packages:\n\n%s\n' \

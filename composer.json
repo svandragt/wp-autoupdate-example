@@ -4,11 +4,12 @@
   "type": "project",
   "repositories": [
     {
+      "name": "wp-packages",
       "type": "composer",
-      "url": "https://wpackagist.org",
+      "url": "https://repo.wp-packages.org",
       "only": [
-        "wpackagist-plugin/*",
-        "wpackagist-theme/*"
+        "wp-plugin/*",
+        "wp-theme/*"
       ]
     },
     {
@@ -20,8 +21,8 @@
       "type": "composer",
       "url": "https://repo-wpsecadv.typist.tech",
       "only": [
-        "wpackagist-plugin/*",
-        "wpackagist-theme/*",
+        "wp-plugin/*",
+        "wp-theme/*",
         "roots/wordpress-full",
         "roots/wordpress-no-content"
       ]
@@ -31,9 +32,9 @@
     "php": ">=8.3",
     "composer/installers": "^2.3",
     "roots/wordpress": "^6.9",
-    "wpackagist-plugin/query-monitor": "^3.17",
-    "wpackagist-plugin/classic-editor": "^1.6",
-    "wpackagist-theme/twentytwentyfive": "^1.2",
+    "wp-plugin/query-monitor": "^3.17",
+    "wp-plugin/classic-editor": "^1.6",
+    "wp-theme/twentytwentyfive": "^1.2",
     "acme/acme-example": "^1.0"
   },
   "require-dev": {
@@ -55,6 +56,9 @@
             "reason": "Affects every WordPress version and has no fix (cleartext wp_signups.activation_key). Remove this entry once core is patched."
           }
         }
+      },
+      "cooldown": {
+        "period": "3 days"
       }
     }
   },

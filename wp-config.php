@@ -17,7 +17,9 @@ $table_prefix = 'wp_';
 // Public default keys would let anyone forge login cookies, so only the local test site may use them.
 foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $name ) {
 	if ( ! getenv( $name ) && 'local' !== getenv( 'WP_ENVIRONMENT_TYPE' ) ) {
-		exit( "Set the $name environment variable." );
+		error_log( "Set the $name environment variable." );
+		http_response_code( 500 );
+		exit( 1 );
 	}
 	define( $name, $env( $name, 'insecure-default-' . $name ) );
 }
@@ -27,6 +29,10 @@ define( 'WP_HOME', $home );
 define( 'WP_SITEURL', $home . '/wp' );
 define( 'WP_CONTENT_DIR', __DIR__ . '/wp-content' );
 define( 'WP_CONTENT_URL', $home . '/wp-content' );
+
+// Composer and git are the only way code changes: WordPress cannot update itself or install and edit files.
+define( 'DISALLOW_FILE_MODS', true );
+define( 'AUTOMATIC_UPDATER_DISABLED', true );
 
 // Set WP_MULTISITE=1 once the network is installed. `wp core multisite-install` needs it unset.
 if ( $flag( 'WP_MULTISITE' ) ) {
