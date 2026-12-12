@@ -79,7 +79,7 @@ The smoke tests request the main site, the subsite, a page, the login form and t
 
 ## Dependency monitoring
 
-The monitor checks the committed lock at 00:17, 06:17, 12:17 and 18:17 UTC and before nightly updates. A failed monitor run still allows the nightly job to try resolving a fix. The candidate must pass its own checks. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.
+The monitor checks the committed lock at minute 17 each hour through the Nightly update workflow and before routine updates. A failed monitor run still allows the nightly job to try resolving a fix. The candidate must pass its own checks. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.
 
 ## Private ZIP packages
 
@@ -122,6 +122,23 @@ Set `advisory_slug` in each inventory entry only after matching the vendor and p
 
 Composer evaluates that known exposure and the installed version in separate temporary locks. This checks that the mapping works, without guaranteeing comprehensive coverage. If coverage is unknown, set `advisory_slug` to null, subscribe to vendor notices and expect an open monitoring issue. The monitor reports incomplete coverage even when the regular Composer audit passes. A configured mapping that stops working fails candidate checks. No vendor credentials are required. For production consider hosting WP Sec Adv yourself. Dependabot may receive HTTP 403 from the public service even when Actions can reach it.
 
+## Automatic security updates
+
+An hourly audit opens or updates issues. If active Composer advisories exist, both the hourly and nightly resolver prioritise those packages. With no findings, only the 02:30 UTC or manually dispatched run performs routine maintenance. Scheduled runs may be delayed. Set PAUSE_UPDATES=true to monitor only.
+
+| Finding | Earliest eligible update |
+| --- | --- |
+| High, critical or explicitly exploited | Next successful scan and tests |
+| Low or medium | 24 hours after publication |
+| No recognised advisory | Normal 72-hour policy |
+| Unknown severity, vendor ZIP, installer, incompatible major or unavailable fix | Human review |
+
+The resolver previews metadata without installing or running dependencies. It selects the lowest compatible newer version in the same major, checks release age, then resolves exactly those versions with a temporary Composer home. No permanent exception is written. A second runner repeats resolution and compares the whole lock. An incomplete audit, additional package movement or changed origin blocks unattended publication. Multiple affected packages are resolved together, so one blocked fix can delay others. Exploitation priority requires an explicit boolean in the advisory data. No separate exploitation intelligence feed is connected.
+
+In default direct mode, security changes always go to a review PR. A workflow-token PR may not trigger additional CI. Inspect the linked workflow and recheck the current base before manual merge. Only the configured, protected **pr** mode requests auto-merge after successful checks. Each source commit gets one security branch. Review existing PRs after a failed run or if new evidence arrives. The original issue provides the audit trail and closes on a clean main scan. Configure GitHub notifications for these issues. No deployment is triggered here.
+
+If no safe candidate is available, use the manual procedure below. Record the site, author, advisory, mitigation, and recovery plan in the PR. Keep required checks enabled.
+
 ## Urgent updates
 
 1. Confirm the applicable advisory and the smallest suitable fixed version with the vendor. If no fix exists, leave the issue open and assess mitigation. For a major release, review the required constraint change separately.
@@ -155,7 +172,7 @@ Default direct mode preserves the original workflow. For stricter rollout in a p
 1. Replace the example CODEOWNERS entry with independent maintainers. Protect main against direct pushes, deletion and force updates. Require up-to-date PRs, code owner approval and the test, archive and Vendor release age checks. Confirm lock-only PRs are exempt from ownership only. Do not require a blanket approval for every PR if routine updates must merge unattended.
 2. Enable auto-merge. Restrict the dependency-publication environment to main. Install a dedicated GitHub App only here with contents and pull requests write permissions. Store UPDATE_APP_ID as a variable and UPDATE_APP_KEY as an environment secret. Give the app no rules bypass. Its PRs must trigger CI.
 3. Set repository variable UPDATE_MODE to pr only after verifying enforcement. Test routine and sensitive updates in a disposable copy. Verify a new base invalidates stale checks. A broken update opens a review PR without auto-merge. An unprotected branch is unsafe because merge requests can complete immediately.
-4. Disable Nightly update to pause publication. Keep Dependency monitor active. Review open auto-merge requests before reverting configuration. Preserve protection even if that means manual merges. Repeat this setup per site.
+4. Set repository variable PAUSE_UPDATES=true to pause new resolutions while keeping the hourly monitor active. Cancel in-flight publication separately. Review open auto-merge requests before reverting configuration. Preserve protection even if that means manual merges. Repeat this setup per site.
 
 Run tests/publication.sh for temporary local Git tests with a simulated GitHub API.
 

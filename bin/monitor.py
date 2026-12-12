@@ -33,6 +33,7 @@ def findings(report, lock):
                 scope = 'production' if name in prod else 'development'
                 affected = record['affectedVersions']
                 detail = (f"{name} {prod.get(name, dev.get(name))} ({scope}) — {key}. "
+                          f"Severity: {record.get('severity') or 'unknown'}. "
                           f"Affected range: {affected}. Check the advisory for a fixed release.")
                 if field == 'advisories':
                     yield f'{name}/{key}', detail
@@ -53,6 +54,7 @@ def eligible(report, now):
 
 def scan(candidate=False):
     issues = {}
+    affected = False
     complete = True
     for key in review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today()):
         issues['review/' + key] = 'Exception review overdue or incomplete for ' + key
@@ -66,6 +68,7 @@ def scan(candidate=False):
                 any(word in result.stderr.lower() for word in ('could not', 'failed to', 'cached', 'not fully loaded'))):
             raise ValueError('Incomplete audit')
         issues.update(findings(report, read('composer.lock')))
+        affected = bool(report['advisories'])
     except (ValueError, KeyError, TypeError):
         complete = False
         issues['audit'] = 'Composer audit unavailable or incomplete. Check feed and policy errors.'
@@ -80,7 +83,7 @@ def scan(candidate=False):
             accepted_names.append(name)
     covered = not any(k.startswith('coverage/') for k in premium)
     issues.update(premium)
-    report = dict(issues=issues, complete=complete, covered=covered, accepted=accepted_names,
+    report = dict(affected=affected, issues=issues, complete=complete, covered=covered, accepted=accepted_names,
                   checked=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   composer='unavailable' if not complete else 'affected' if any(
                       '(production)' in msg or '(development)' in msg for msg in issues.values()
@@ -143,6 +146,9 @@ if __name__ == '__main__':
         except Exception as error:
             print(error, file=sys.stderr)
             data = {'complete': False, 'issues': {'scan': 'Monitor failed. Check the workflow log.'}}
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+                print('affected=' + str(data.get('affected', False)).lower(), file=stream)
         Path(sys.argv[2]).write_text(json.dumps(data))
         print(json.dumps(data, indent=2))
     elif sys.argv[1] == 'report':
