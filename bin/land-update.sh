@@ -37,6 +37,27 @@ case "${UPDATE_MODE:-direct}" in
     direct|pr) ;;
     *) echo "Unknown publication mode"; exit 1 ;;
 esac
+if [[ ${SECURITY:-false} == true ]]; then
+    branch="security/$GITHUB_SHA"
+    existing=$(gh pr list --state open --base "$GITHUB_REF_NAME" --head "$branch" --json url --jq '.[0].url // empty')
+    if [[ -n "$existing" ]]; then
+        echo "Review the existing security PR: $existing"
+        test -z "$failed"
+        exit
+    fi
+    git push origin "HEAD:refs/heads/$branch"
+    title="Targeted security update"
+    if [[ -n "$failed" ]]; then title="Security update needs review: $failed"; fi
+    url=$(gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" --body "$changes
+Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+    echo "$url"
+    [[ -z "$failed" ]] || exit 1
+    if [[ ${UPDATE_MODE:-direct} == pr ]]; then
+        test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+        gh pr merge "$url" --auto --merge --match-head-commit "$(git rev-parse HEAD)"
+    fi
+    exit 0
+fi
 if [[ -z "$failed" && ${UPDATE_MODE:-direct} == pr ]]; then
     branch="routine/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
     git push origin "HEAD:refs/heads/$branch"
