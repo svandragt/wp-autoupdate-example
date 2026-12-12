@@ -21,3 +21,30 @@ Start with a subdirectory multisite or set `WP_MULTISITE=false` for a single sit
 Routine updates must pass policy checks, fresh installs, upgrades and smoke tests in both modes. By default, successful routine changes go directly to `main`. **Security fixes open review PRs by default.** [Managed PR mode](docs/setup.md#managed-pr-mode) is recommended for business sites and can auto-merge eligible fixes after required checks pass.
 
 Review major versions and vendor ZIPs yourself. Check **Issues** for unresolved findings and **Actions** for failed or missing runs. A clean audit covers only known advisories from available sources.
+
+## Features
+
+### Dependency management
+
+- **Reproducible installs** — Composer locks WordPress core, plugins and themes so each environment installs the same versions.
+- **Tested automatic updates** — Routine nightly updates reach `main` automatically once policy checks and WordPress tests pass.
+- **Commercial plugin ZIPs** — Commit a vendor archive and let Composer unpack it without tracking every plugin file in Git.
+- **Major version review** — Dependabot opens pull requests for major Composer upgrades and GitHub Actions updates.
+- **Managed pull requests** — Optionally route updates through protected branches and auto-merge eligible changes after required checks pass.
+
+### Security and reliability
+
+- **Security-aware cooldowns** — Routine releases wait 72 hours, while fixes for high, critical or actively exploited vulnerabilities can qualify immediately.
+- **Hourly vulnerability checks** — GitHub Actions checks locked versions against known advisories and tracks unresolved findings in GitHub Issues.
+- **Targeted security fixes** — Compatible fixes can reach review even when another vulnerable package blocks the full update.
+- **Advisory feed checks** — A known vulnerable release helps detect missing advisory data, and incomplete audits block publication.
+- **Commercial plugin checks** — Archive verification and release age checks help flag unexpected ZIP changes and premature updates.
+- **WordPress smoke tests** — Fresh installs and upgrades exercise the homepage, login, REST API and multisite subsite, with checks for PHP fatal errors.
+- **Update pause** — Pause new update attempts during a change freeze while hourly vulnerability checks continue.
+
+### WordPress architecture
+
+- **Multisite by default** — Start with a subdirectory network or set `WP_MULTISITE=false` for a single site.
+- **Bespoke plugins** — Keep custom plugins alongside the site in `packages/` and install them through Composer.
+- **Dashboard restrictions** — WordPress disables built-in code editors and installers so the web server can run without write access to application code.
+- **Separate public directory** — Serving only `public/` keeps private plugin archives and Composer files outside the web root.
