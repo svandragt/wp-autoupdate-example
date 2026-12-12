@@ -118,10 +118,15 @@ jobs:
   test:
     needs: [resolve, validate]
     if: always() && !cancelled() && needs.validate.result == 'success' && needs.resolve.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        multisite: ['true', 'false']
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     env:
+      WP_MULTISITE: ${{ matrix.multisite }}
       DB_USER: root
       DB_PASSWORD: root
     steps:

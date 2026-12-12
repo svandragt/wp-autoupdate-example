@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+source bin/site-mode.sh
 base="${WP_HOME:-http://localhost:8080}"
 failed=0
 
@@ -21,7 +22,9 @@ check() { # name, path, expected string
 }
 
 check "main site home" "/" "acme-example"
-check "subsite home" "/sub/" "acme-example"
+if [[ $WP_MULTISITE == true ]]; then
+    check "subsite home" "/sub/" "acme-example"
+fi
 check "page" "/?pagename=smoke-test" "smoke-test-ok"
 check "login" "/wp-login.php" "user_login"
 check "REST API" "/?rest_route=/" '"namespaces"'

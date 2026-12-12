@@ -12,12 +12,14 @@
 
 Use this for a solo maintainer who wants enforced checks without needing a second reviewer.
 
-1. Protect `main` with an active ruleset requiring PRs, zero approvals, up-to-date branches and passing `test`, `archive` and `Vendor release age` checks. Block force pushes and deletion. Require code owner approval only if an independent reviewer is available.
+1. Protect `main` with an active ruleset requiring PRs, zero approvals, up-to-date branches and passing `test (true)`, `test (false)`, `archive (true)`, `archive (false)` and `Vendor release age` checks. Block force pushes and deletion. Require code owner approval only if an independent reviewer is available.
 2. Enable auto-merge and merge commits in repository settings. Create a dedicated GitHub App with **Contents** and **Pull requests** read/write permissions. Install it only on this repository. Give it no ruleset bypass.
 3. Create the `dependency-publication` environment, restricted to `main`. Store the App private key as environment secret `UPDATE_APP_KEY`. Set repository variables `UPDATE_APP_ID` to its numeric App ID and `UPDATE_MODE=pr`.
 4. Test on a disposable copy first. Remove `PAUSE_UPDATES`, run **Nightly update**, and confirm a lock-only PR triggers checks. Verify a failing check prevents merging. With zero approvals, manual review of sensitive edits remains your responsibility.
 
 ## Local smoke test
+
+Subdirectory multisite is the default. For single-site set `export WP_MULTISITE=false` before setup and keep that value in the site environment. Choose before installation. Changing this value does not migrate an existing database.
 
 Use PHP 8.3 with mysqli, Composer 2.11+, Python 3.11+, Bash, curl, GNU timeout and MySQL or MariaDB with the mysql client.
 
@@ -38,6 +40,6 @@ Open http://localhost:8080 and stop the server with `kill` and the printed PID. 
 
 Serve only `public/` and allow its three links. Configure subdirectory multisite rewrites. Give PHP write access to uploads only and disable script execution there. Keep private archives, credentials and build inputs out of the served tree.
 
-Set `WP_HOME`, the four `DB_*` values and eight unique keys and salts listed in [wp-config.php](../wp-config.php). Set `WP_MULTISITE=1` after network installation. Never use the test installer on a live site.
+Set `WP_HOME`, the four `DB_*` values and eight unique keys and salts listed in [wp-config.php](../wp-config.php). For a new network, use `WP_MULTISITE=false` during the initial network installation, then remove that override. Never use the test installer on a live site.
 
 Build from the reviewed lock with `composer install --no-dev --no-interaction` after archive verification. Test database restoration and rollback before enabling deployments. For optional runtime checks, follow [WP Managed Health](https://github.com/svandragt/wp-managed-health#readme).
