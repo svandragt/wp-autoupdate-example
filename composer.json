@@ -38,7 +38,7 @@
     "acme/acme-example": "^1.0"
   },
   "require-dev": {
-    "wp-cli/wp-cli-bundle": "^2.11"
+    "wp-cli/wp-cli-bundle": "^3.0"
   },
   "config": {
     "platform": {
