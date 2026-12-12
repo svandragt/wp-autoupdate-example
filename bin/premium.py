@@ -1,5 +1,6 @@
 """Probe a known affected version before trusting a premium plugin mapping."""
 import json
+from advisories import audit
 from pathlib import Path
 import re
 import subprocess
@@ -10,22 +11,23 @@ def probe(slug, version):
     if not re.fullmatch('[a-z0-9-]+', slug):
         raise ValueError('Bad feed slug')
     name = 'wp-plugin/' + slug
+    sources = json.loads(Path('composer.json').read_text())['repositories']
+    endpoint = next(r['url'] for r in sources if r.get('name') == 'wpsecadv')
     with tempfile.TemporaryDirectory() as directory:
         config = {'name': 'example/probe', 'version': '1.0.0', 'repositories': [
-            {'type': 'composer', 'url': 'https://repo-wpsecadv.typist.tech'},
+            {'type': 'composer', 'url': endpoint},
             {'packagist.org': False}]}
         lock = {'packages': [{'name': name, 'version': version}], 'packages-dev': []}
         Path(directory, 'composer.json').write_text(json.dumps(config))
         Path(directory, 'composer.lock').write_text(json.dumps(lock))
-        result = subprocess.run(['composer', '--no-cache', '--no-plugins', '--no-scripts', 'audit', '--locked',
-                                 '--format=json'], cwd=directory, capture_output=True, text=True, timeout=90)
-        if result.returncode not in (0, 1) or any(x in result.stderr.lower() for x in
-                ('could not', 'failed to', 'cached', 'not fully loaded')):
-            raise ValueError('Feed unavailable')
-        records = (json.loads(result.stdout)['advisories'] or {}).get(name, [])
-        if result.returncode and not records:
-            raise ValueError('Incomplete response')
-        return records
+        return (audit(directory)['advisories'] or {}).get(name, [])
+
+
+def verify_feed():
+    sample = probe('query-monitor', '3.20.3')
+    reference = 'WPSECADV/WF/0b75cad9-9f76-4839-8eb2-40d84662846d/query-monitor'
+    if not any(record['advisoryId'] == reference for record in sample):
+        raise ValueError('WP Sec Adv historical check failed')
 
 
 def coverage(entries, versions, query=probe):
@@ -49,6 +51,7 @@ def coverage(entries, versions, query=probe):
 
 if __name__ == '__main__':
     from archives import inventory, read
+    verify_feed()
     entries = inventory()
     versions = {p['name']: p['version'] for p in read('composer.lock')['packages']}
     for name, entry in entries.items():

@@ -6,7 +6,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from premium import coverage
+from premium import coverage, verify_feed
+from advisories import audit
 from urgent import environment
 
 
@@ -59,19 +60,18 @@ def scan(candidate=False):
     for key in review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today()):
         issues['review/' + key] = 'Exception review overdue or incomplete for ' + key
     cmd = ['composer', '--no-cache', '--no-plugins', '--no-scripts', '--no-interaction']
-    result = subprocess.run(cmd + ['audit', '--locked', '--format=json'], capture_output=True, text=True)
-    print(result.stderr, file=sys.stderr)
     try:
-        report = json.loads(result.stdout)
-        if ('advisories' not in report or result.returncode not in (0, 1) or
-                (result.returncode and not report['advisories']) or
-                any(word in result.stderr.lower() for word in ('could not', 'failed to', 'cached', 'not fully loaded'))):
-            raise ValueError('Incomplete audit')
+        report = audit()
         issues.update(findings(report, read('composer.lock')))
         affected = bool(report['advisories'])
     except (ValueError, KeyError, TypeError):
         complete = False
         issues['audit'] = 'Composer audit unavailable or incomplete. Check feed and policy errors.'
+    try:
+        verify_feed()
+    except (ValueError, KeyError, StopIteration):
+        complete = False
+        issues['wpsecadv'] = 'WP Sec Adv historical check unavailable. Verify the configured mirror.'
     lock = read('composer.lock')
     entries = read('private/plugins.json') if Path('private/plugins.json').exists() else {}
     premium, covered = coverage(entries, {p['name']: p['version'] for p in lock['packages']})

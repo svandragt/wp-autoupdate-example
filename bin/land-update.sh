@@ -38,7 +38,7 @@ case "${UPDATE_MODE:-direct}" in
     *) echo "Unknown publication mode"; exit 1 ;;
 esac
 if [[ ${SECURITY:-false} == true ]]; then
-    branch="security/$GITHUB_SHA"
+    branch="security/$GITHUB_SHA-$(git rev-parse --short=16 HEAD:composer.lock)"
     existing=$(gh pr list --state open --base "$GITHUB_REF_NAME" --head "$branch" --json url --jq '.[0].url // empty')
     if [[ -n "$existing" ]]; then
         echo "Review the existing security PR: $existing"

@@ -37,3 +37,21 @@ class Targeted(unittest.TestCase):
         self.new['packages'][0]['dist']['url'] = 'https://downloads.wordpress.org/plugin/other.zip'
         with self.assertRaises(ValueError):
             validate(self.old, self.new, {self.name})
+
+    def test_blocked_sibling(self):
+        from security_update import select
+        old = self.lock('1.0')
+        old['packages'].append(dict(old['packages'][0], name='wp-plugin/blocked'))
+        findings = {p['name']: [dict(advisoryId='PKSA-demo', severity='high')] for p in old['packages']}
+        def attempt(group):
+            if 'wp-plugin/blocked' in group:
+                raise ValueError('no patch')
+        self.assertEqual(select(old, findings, attempt), {self.name: True})
+
+    def test_wordpress_payload(self):
+        from security_update import include_core_pair
+        core = 'roots/wordpress-no-content'
+        wrapper = 'roots/wordpress'
+        self.old['packages'].append(dict(name=wrapper, require={core: 'self.version'}))
+        self.assertEqual(include_core_pair(self.old, {core: True}), {core: True, wrapper: True})
+        self.assertEqual(include_core_pair(self.old, {self.name: False}), {self.name: False})
