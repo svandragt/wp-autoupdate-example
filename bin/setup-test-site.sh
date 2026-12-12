@@ -26,5 +26,6 @@ wp core update-db --network
 wp plugin activate --all --network
 
 nohup php -S "${WP_HOME#*://}" -t public bin/router.php >"${TMPDIR:-/tmp}/wp-autoupdate-example-server.log" 2>&1 &
+if [[ -n ${TEST_PID_FILE:-} ]]; then printf "%s\n" "$!" > "$TEST_PID_FILE"; fi
 echo "Serving $WP_HOME (pid $!)"
 timeout 30 bash -c "until curl -s -o /dev/null '$WP_HOME/'; do sleep 0.5; done"
