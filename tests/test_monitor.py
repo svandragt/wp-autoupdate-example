@@ -11,12 +11,14 @@ class Monitor(unittest.TestCase):
         self.assertTrue(list(monitor.review(monitor.read('composer.json'),
                              monitor.read('advisory-reviews.json'), datetime.date.max)))
 
+    @patch('monitor.verify_feed', side_effect=ValueError('missing'))
+    @patch('monitor.audit', side_effect=ValueError('offline'))
     @patch('monitor.subprocess.run')
-    def test_outage_and_resolution(self, run):
-        run.side_effect = [Mock(returncode=1, stdout='', stderr='offline'), Mock(returncode=2)]
+    def test_outage_and_resolution(self, run, audit, feed):
+        run.return_value = Mock(returncode=2)
         report = monitor.scan()
         self.assertFalse(report['complete'])
-        self.assertTrue({'audit', 'resolution'} <= report['issues'].keys())
+        self.assertTrue({'audit', 'resolution', 'wpsecadv'} <= report['issues'].keys())
 
     @patch.dict(os.environ, GITHUB_REPOSITORY='example/test', GITHUB_RUN_ID='1')
     def test_lifecycle(self):
@@ -45,3 +47,14 @@ class Monitor(unittest.TestCase):
             self.assertFalse(monitor.eligible(dict(clean, **change), now))
         self.assertFalse(monitor.accepted(dict(owner='support', mitigation='watch vendor',
                                                review_by='2020-01-01'), now.date()))
+
+    @patch('advisories.time.sleep')
+    @patch('advisories.subprocess.run')
+    def test_transient_failure(self, run, sleep):
+        bad = Mock(stdout='{}', stderr='offline', returncode=1)
+        ok = Mock(stdout='{"advisories":[]}', stderr='', returncode=0)
+        run.side_effect = [bad, ok, bad, bad]
+        self.assertEqual(monitor.audit()['advisories'], [])
+        with self.assertRaises(ValueError):
+            monitor.audit()
+        self.assertEqual(sleep.call_count, 2)

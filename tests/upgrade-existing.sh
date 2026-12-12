@@ -18,7 +18,11 @@ git archive "$base" | tar -x -C "$previous"
 (
     cd "$previous"
     python3 bin/archives.py
-    composer install --no-interaction
+    if [[ -n ${WP_CLI:-} ]]; then
+        composer install --no-dev --no-interaction
+    else
+        composer install --no-interaction
+    fi
     TEST_PID_FILE="$previous/server.pid" WP_HOME=http://localhost:8081 bin/setup-test-site.sh
     WP_HOME=http://localhost:8081 tests/smoke.sh
     kill "$(cat server.pid)"

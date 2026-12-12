@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+from advisories import audit
 from candidate import packages, reasons
 from urgent import guard
 
@@ -52,15 +53,70 @@ def validate(old, new, targets):
                 raise ValueError('Unexpected WordPress download identity')
 
 
+def select(old, findings, attempt):
+    """Preserve a reviewable subset when another fix needs human action."""
+    targets = {}
+    for name in sorted(findings):
+        try:
+            targets.update(classify(old, {name: findings[name]}))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+    if not targets:
+        raise ValueError('No eligible security updates')
+    try:
+        attempt(targets)
+        return targets
+    except (ValueError, subprocess.CalledProcessError):
+        if len(targets) == 1:
+            raise
+    accepted = {}
+    for name in sorted(targets, key=lambda n: not targets[n]):
+        trial = {**accepted, name: targets[name]}
+        try:
+            attempt(trial)
+        except (ValueError, subprocess.CalledProcessError):
+            print(f'{name} remains blocked. Check the monitoring issue.', file=sys.stderr)
+        else:
+            accepted = trial
+    if not accepted:
+        raise ValueError('No compatible fixes')
+    attempt(accepted)
+    return accepted
+
+
 def resolve():
     baseline = LOCK.read_bytes()
     old = json.loads(baseline)
-    result = subprocess.run(COMPOSER + ['audit', '--locked', '--format=json'],
-                            text=True, capture_output=True)
-    report = json.loads(result.stdout)
-    if result.returncode != 1 or not report['advisories']:
-        raise ValueError('No confirmed affected versions. Recheck the monitoring issue.')
-    targets = classify(old, report['advisories'])
+    findings = audit()['advisories']
+    if not findings:
+        raise ValueError('No confirmed affected versions')
+    try:
+        def attempt(targets):
+            LOCK.write_bytes(baseline)
+            resolve_group(baseline, old, targets)
+            remaining = audit()['advisories'] or {}
+            if set(remaining) != set(findings) - set(targets):
+                raise ValueError('Candidate does not resolve exactly the selected findings')
+        selected = select(old, findings, attempt)
+        if selected.keys() != findings.keys():
+            print('Partial fix for manual review. The full audit still blocks publication.')
+    except BaseException:
+        LOCK.write_bytes(baseline)
+        raise
+
+
+def include_core_pair(old, targets):
+    # Roots pins the core payload to the wrapper's exact version.
+    wrapper = 'roots/wordpress'
+    payload = 'roots/wordpress-no-content'
+    installed = packages(old)
+    if (payload in targets and installed.get(wrapper, {}).get('require', {}).get(payload) == 'self.version'):
+        return {**targets, wrapper: targets[payload]}
+    return targets
+
+
+def resolve_group(baseline, old, targets):
+    targets = include_core_pair(old, targets)
     args = ['update', '--no-install', '--no-audit', '--no-progress', '--prefer-lowest']
     ranges = []
     for name in targets:
@@ -103,7 +159,6 @@ def resolve():
             raise ValueError('Final packages differ from approved packages')
         guard()
         subprocess.run(COMPOSER + ['validate', '--no-check-publish'], check=True)
-        subprocess.run(COMPOSER + ['audit', '--locked'], check=True)
     except BaseException:
         LOCK.write_bytes(baseline)
         raise

@@ -14,7 +14,7 @@ To pause new resolutions, set `PAUSE_UPDATES=true` in repository Actions variabl
 
 ## Security fixes
 
-High, critical and explicitly flagged exploited findings can qualify immediately. Low and medium fixes wait 24 hours after publication. All candidates still need independent resolution, audit and multisite tests. One blocked package can delay other fixes.
+High, critical and explicitly flagged exploited findings can qualify immediately. Low and medium fixes wait 24 hours after publication. All candidates still need independent resolution, audit and multisite tests. If a package blocks the batch, compatible fixes can still reach a review PR. Remaining advisories prevent automatic merging.
 
 Direct mode requires a manual security merge. Check the linked run and current base because workflow-token PRs may lack fresh CI. [Managed PR mode](setup.md#managed-pr-mode) requests auto-merge for eligible fixes. Unknown severity, major changes, installer changes and commercial ZIPs require review.
 
@@ -53,3 +53,5 @@ python3 bin/archives.py
 Supply `--released` only with a verified timestamp. Otherwise the vendor check uses the first observed push of that commit. Review the ZIP swap, digest, metadata and lock together. [WP Plugin Verifier](https://github.com/svandragt/wp-plugin-verifier#readme) provides optional additional evidence.
 
 Verify each premium mapping with a known affected release. Set `advisory_slug` and `historical` with its `id` and `version`. If unsupported, use a null slug and subscribe to vendor alerts. An exception in [coverage-exceptions.json](../coverage-exceptions.json) requires a package name, owner, mitigation and future `review_by` date.
+
+If WP Sec Adv fails, check the historical Query Monitor probe in Actions. An incomplete audit retries once. Publication stays blocked on failure. For persistent provider errors, set the wpsecadv repository URL in composer.json to a trusted [self-hosted mirror](https://github.com/typisttech/wpsecadv#self-host), refresh the lock metadata and rerun the monitor. Dependabot uses its own network and may still report an HTTP 403 independently.
