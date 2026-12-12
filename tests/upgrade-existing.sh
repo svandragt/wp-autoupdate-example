@@ -2,6 +2,7 @@
 # Exercise the candidate on a database already running the previous paid plugins.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
+source bin/site-mode.sh
 base=HEAD
 if [[ -n ${WP_CLI:-} ]]; then
     export DB_NAME=upgrade_test
@@ -24,8 +25,8 @@ git archive "$base" | tar -x -C "$previous"
 )
 python3 bin/archives.py
 if [[ -z ${WP_CLI:-} ]]; then composer install --no-interaction; fi
-export WP_MULTISITE=1 WP_ENVIRONMENT_TYPE=local WP_HOME=http://localhost:8081
-"${WP_CLI:-vendor/bin/wp}" --url="$WP_HOME" core update-db --network
+export WP_ENVIRONMENT_TYPE=local WP_HOME=http://localhost:8081
+"${WP_CLI:-vendor/bin/wp}" --url="$WP_HOME" core update-db "${network[@]}"
 php -S localhost:8081 -t public bin/router.php >"$RUNNER_TEMP/upgrade.log" 2>&1 &
 server=$!
 trap 'kill "$server"' EXIT
@@ -38,5 +39,5 @@ import subprocess
 manifest = Path('private/plugins.json')
 for entry in (json.loads(manifest.read_text()) if manifest.exists() else {}).values():
     subprocess.run([os.getenv('WP_CLI', 'vendor/bin/wp'), '--url=http://localhost:8081', 'plugin', 'is-active',
-                    entry['slug'], '--network'], check=True)
+                    entry['slug']] + (['--network'] if os.environ['WP_MULTISITE'] == 'true' else []), check=True)
 PY

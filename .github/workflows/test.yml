@@ -9,9 +9,14 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        multisite: ['true', 'false']
     runs-on: ubuntu-24.04
     env:
       # The MySQL service on the runner image has the root password "root".
+      WP_MULTISITE: ${{ matrix.multisite }}
       DB_USER: root
       DB_PASSWORD: root
     steps:
@@ -49,9 +54,14 @@ jobs:
         run: tests/smoke.sh
 
   archive:
+    strategy:
+      fail-fast: false
+      matrix:
+        multisite: ['true', 'false']
     runs-on: ubuntu-24.04
     env:
       # The MySQL service on the runner image has the root password "root".
+      WP_MULTISITE: ${{ matrix.multisite }}
       DB_USER: root
       DB_PASSWORD: root
     steps:

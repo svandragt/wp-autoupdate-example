@@ -34,8 +34,14 @@ define( 'WP_CONTENT_URL', $home . '/wp-content' );
 define( 'DISALLOW_FILE_MODS', true );
 define( 'AUTOMATIC_UPDATER_DISABLED', true );
 
-// Set WP_MULTISITE=1 once the network is installed. `wp core multisite-install` needs it unset.
-if ( $flag( 'WP_MULTISITE' ) ) {
+// Network installation temporarily overrides this default.
+$mode = getenv( 'WP_MULTISITE' );
+if ( ! in_array( $mode, array( false, 'true', '1', 'false', '0' ), true ) ) {
+    error_log( 'WP_MULTISITE must be true or false.' );
+    http_response_code( 500 );
+    exit( 1 );
+}
+if ( false === $mode || $flag( 'WP_MULTISITE' ) ) {
 	$url = parse_url( $home );
 	define( 'MULTISITE', true );
 	define( 'SUBDOMAIN_INSTALL', false );

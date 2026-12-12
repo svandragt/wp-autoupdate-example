@@ -1,6 +1,6 @@
-# WordPress multisite with tested updates
+# WordPress starter with tested updates
 
-Composer manages WordPress, themes and plugins, including local code and commercial ZIPs. GitHub Actions tests updates on a disposable network. WordPress cannot install updates or edit code through the dashboard.
+Composer manages WordPress, themes and plugins, including local code and commercial ZIPs. GitHub Actions tests updates on disposable single-site and multisite installations. WordPress cannot install updates or edit code through the dashboard.
 
 **Automation stops at `main`.** Connect your own deployment, backups and monitoring before relying on this for a live site.
 
