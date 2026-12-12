@@ -45,11 +45,14 @@ jobs:
           extensions: mysqli
           tools: composer:v2
           coverage: none
+      - name: Verify local archives
+        run: python3 bin/archives.py
       - name: Update
         id: update
         # A step output cannot change after its step ends, so the land job can check the artifact against it.
         run: |
           composer update --no-interaction --no-progress
+          python3 bin/archives.py
           echo "lock-sha=$(sha256sum composer.lock | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       # Uploaded before any plugin or WordPress code runs, so that code cannot change the lock that lands.
       # Also runs after a failed update, so the land job reports it with a message.

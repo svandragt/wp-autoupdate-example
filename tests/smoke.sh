@@ -33,4 +33,11 @@ else
 	echo "ok   debug.log"
 fi
 
+for prefix in "" /sub; do
+    for path in /private/composer-packages/demo-pro-1.0.0.zip /private/plugins.json /composer.lock; do
+        status=$(curl -sS -o /dev/null -w "%{http_code}" "$base$prefix$path")
+        case "$status" in 403|404) ;; *) echo "Private path returned $status"; failed=1 ;; esac
+    done
+done
+
 exit "$failed"
