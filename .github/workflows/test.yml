@@ -28,6 +28,7 @@ jobs:
       - name: Policy checks
         run: |
           PYTHONPATH=bin python3 -m unittest discover -s tests
+          tests/publication.sh
           python3 bin/monitor.py review
           python3 bin/urgent.py guard
           python3 bin/premium.py
