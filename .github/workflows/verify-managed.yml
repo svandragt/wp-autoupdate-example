@@ -1,0 +1,47 @@
+name: Verify managed updates
+on: workflow_dispatch
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    environment: dependency-publication
+    steps:
+      - name: Check branch and configuration
+        env:
+          MODE: ${{ vars.UPDATE_MODE }}
+          APP_ID: ${{ vars.UPDATE_APP_ID }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this workflow on main."; exit 1; }
+          [[ "$MODE" == pr ]] || { echo "::error::Set UPDATE_MODE to pr."; exit 1; }
+          [[ "$APP_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Set UPDATE_APP_ID to the numeric App ID."; exit 1; }
+      - name: Request the same repository-scoped token as the updater
+        id: publisher
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.UPDATE_APP_ID }}
+          private-key: ${{ secrets.UPDATE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Check merge settings and active main rules
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+        run: |
+          set -eo pipefail
+          # GraphQL resolves the variables from the supplied fields.
+          # shellcheck disable=SC2016
+          gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F name="${GITHUB_REPOSITORY#*/}" \
+            -f query='query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { autoMergeAllowed mergeCommitAllowed } }' |
+            jq -e '.data.repository | .autoMergeAllowed and .mergeCommitAllowed' >/dev/null ||
+            { echo "::error::Check repository access and enable auto-merge and merge commits."; exit 1; }
+
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/rules/branches/main?per_page=100" |
+            jq -e '
+              add |
+              (["deletion", "non_fast_forward", "pull_request"] - map(.type) == []) and
+              (["test (true)", "test (false)", "archive (true)", "archive (false)", "Vendor release age"] -
+                [.[] | select(.type == "required_status_checks") | .parameters |
+                  select(.strict_required_status_checks_policy) | .required_status_checks[].context] == [])
+            ' >/dev/null ||
+            { echo "::error::Check active main rulesets for PRs, force-push and deletion protection, and all five strict checks."; exit 1; }
+          echo "App token, merge settings and required main rules verified. Test a real update PR before rollout."

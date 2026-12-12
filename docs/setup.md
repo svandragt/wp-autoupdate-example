@@ -13,9 +13,10 @@
 Use this for a solo maintainer who wants enforced checks without needing a second reviewer.
 
 1. Protect `main` with an active ruleset requiring PRs, zero approvals, up-to-date branches and passing `test (true)`, `test (false)`, `archive (true)`, `archive (false)` and `Vendor release age` checks. Block force pushes and deletion. Require code owner approval only if an independent reviewer is available.
-2. Enable auto-merge and merge commits in repository settings. Create a dedicated GitHub App with **Contents** and **Pull requests** read/write permissions. Install it only on this repository. Give it no ruleset bypass.
-3. Create the `dependency-publication` environment, restricted to `main`. Store the App private key as environment secret `UPDATE_APP_KEY`. Set repository variables `UPDATE_APP_ID` to its numeric App ID and `UPDATE_MODE=pr`.
-4. GitHub templates do not copy these settings. Test on a disposable copy first. Remove `PAUSE_UPDATES`, run **Nightly update**, and confirm a lock-only PR triggers checks. Verify a failing check prevents merging. With zero approvals, manual review of sensitive edits remains your responsibility.
+2. Enable auto-merge and merge commits. [Register a private GitHub App](https://github.com/settings/apps/new?public=false&webhook_active=false&contents=write&pull_requests=write) under your personal account. For an organisation, replace `ORG` in `https://github.com/organizations/ORG/settings/apps/new?public=false&webhook_active=false&contents=write&pull_requests=write`. Enter a unique name and your repository homepage. Confirm webhooks are off and only **Contents** and **Pull requests** have write access.
+3. Install the App on selected repositories only. Give it no ruleset bypass. Generate a private key and store the entire PEM as `UPDATE_APP_KEY` in the `dependency-publication` environment restricted to the `main` branch. Set repository variables `UPDATE_APP_ID` to the numeric App ID and `UPDATE_MODE=pr`.
+4. Run **Actions → Verify managed updates** on `main`. It checks token issuance, merge settings and active branch rules without pushing changes. Review environment restrictions and bypasses separately.
+5. Test on a disposable copy first. Remove `PAUSE_UPDATES`, run **Nightly update** with an eligible update and confirm the lock-only PR triggers checks. Verify a failing check prevents merging. GitHub templates do not copy these settings.
 
 ## Optional content directory
 
