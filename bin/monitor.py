@@ -1,0 +1,110 @@
+"""Scan without write access. Reconcile issues separately on the default branch."""
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
+
+
+def review(config, reviews, today):
+    ignored = config['config']['policy']['advisories']['ignore-id']
+    for key, policy in ignored.items():
+        entry = reviews.get(key, {})
+        if not (entry.get('owner') and policy.get('reason') and
+                datetime.date.fromisoformat(entry.get('review_by', '1970-01-01')) > today):
+            yield key
+
+
+def findings(report, lock):
+    prod = {p['name']: p['version'] for p in lock['packages']}
+    dev = {p['name']: p['version'] for p in lock['packages-dev']}
+    for field in ('advisories', 'ignored-advisories'):
+        for name, records in (report.get(field) or {}).items():
+            for record in records:
+                key = record['advisoryId']
+                scope = 'production' if name in prod else 'development'
+                affected = record['affectedVersions']
+                detail = (f"{name} {prod.get(name, dev.get(name))} ({scope}) — {key}. "
+                          f"Affected range: {affected}. Check the advisory for a fixed release.")
+                if field == 'advisories':
+                    yield f'{name}/{key}', detail
+                else:
+                    print('Ignored:', detail, record.get('ignoreReason'))
+
+
+def scan():
+    issues = {}
+    complete = True
+    for key in review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today()):
+        issues['review/' + key] = 'Exception review overdue or incomplete for ' + key
+    cmd = ['composer', '--no-plugins', '--no-scripts', '--no-interaction']
+    result = subprocess.run(cmd + ['audit', '--locked', '--format=json'], capture_output=True, text=True)
+    print(result.stderr, file=sys.stderr)
+    try:
+        report = json.loads(result.stdout)
+        if ('advisories' not in report or result.returncode not in (0, 1) or
+                (result.returncode and not report['advisories']) or
+                any(word in result.stderr.lower() for word in ('could not', 'failed to', 'cached', 'not fully loaded'))):
+            raise ValueError('Incomplete audit')
+        issues.update(findings(report, read('composer.lock')))
+    except (ValueError, KeyError, TypeError):
+        complete = False
+        issues['audit'] = 'Composer audit unavailable or incomplete. Check feed and policy errors.'
+    if subprocess.run(cmd + ['update', '--dry-run', '--no-audit', '--no-install']).returncode:
+        issues['resolution'] = 'Dependency resolution failed. Check cooldown, constraints and advisories.'
+    return {'issues': issues, 'complete': complete}
+
+
+def gh(*args):
+    return subprocess.check_output(['gh', 'api', *args], text=True)
+
+
+def reconcile(report, api=gh):
+    repo = os.environ['GITHUB_REPOSITORY']
+    path = f'repos/{repo}/issues'
+    run = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    marker = '<!-- dependency-monitor:'
+    current = {}
+    for page in json.loads(api('--paginate', '--slurp', path + '?state=open&per_page=100')):
+        for issue in page:
+            body = issue.get('body') or ''
+            if issue['user']['login'] == 'github-actions[bot]' and body.startswith(marker) and 'pull_request' not in issue:
+                current[body.splitlines()[0]] = issue
+    for key, detail in report['issues'].items():
+        tag = marker + hashlib.sha256(key.encode()).hexdigest() + ' -->'
+        old = current.pop(tag, None)
+        summary = ' '.join(detail.split()).replace('@', '＠')[:1500]
+        body = f'{tag}\n{summary}\n\nFirst detected on main: {run}'
+        if old:
+            if old['body'].splitlines()[1:2] == [summary]:
+                continue
+            body = f'{tag}\n{summary}\n\nUpdated on main: {run}'
+        target = path + '/' + str(old['number']) if old else path
+        api('-X', 'PATCH' if old else 'POST', target, '-f', 'title=Dependency monitor — ' + summary[:170],
+            '-f', 'body=' + body)
+    if report['complete']:
+        for issue in current.values():
+            api('-X', 'PATCH', path + '/' + str(issue['number']), '-f', 'state=closed')
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'scan':
+        try:
+            data = scan()
+        except Exception as error:
+            print(error, file=sys.stderr)
+            data = {'complete': False, 'issues': {'scan': 'Monitor failed. Check the workflow log.'}}
+        Path(sys.argv[2]).write_text(json.dumps(data))
+        print(json.dumps(data, indent=2))
+    elif sys.argv[1] == 'report':
+        data = read(sys.argv[2])
+        reconcile(data)
+        sys.exit(bool(data['issues']) or not data['complete'])
+    else:
+        sys.exit(any(review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today())))

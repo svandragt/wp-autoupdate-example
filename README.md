@@ -70,3 +70,7 @@ The smoke tests request the main site, the subsite, a page, the login form and t
 - The cooldown also delays security fixes. When the locked version has a known vulnerability and the fixed version is inside the cooldown, `composer update` fails until the cooldown ends or you ignore the package as described above.
 - Many plugins ignore semantic versioning, so a caret constraint can hold back a security fix that ships in a new major version. The audit catches this only when the vulnerability is known.
 - GitHub disables scheduled workflows after 60 days without repository activity. Nightly commits count as activity only while updates keep arriving.
+
+## Dependency monitoring
+
+The monitor checks the committed lock every six hours and before nightly updates. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.

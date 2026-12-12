@@ -24,6 +24,10 @@ jobs:
           extensions: mysqli
           tools: composer:v2
           coverage: none
+      - name: Policy checks
+        run: |
+          PYTHONPATH=bin python3 -m unittest discover -s tests
+          python3 bin/monitor.py review
       - name: Install
         run: composer install --no-interaction --no-progress
       - name: Audit

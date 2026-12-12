@@ -14,7 +14,14 @@ concurrency:
 # Two jobs keep the write token away from package code. "update" runs Composer, plugins and
 # WordPress with a read-only token. "land" runs no package code and holds the write token.
 jobs:
+  monitor:
+    uses: ./.github/workflows/monitor.yml
+    permissions:
+      contents: read
+      issues: write
   update:
+    needs: monitor
+    if: always() && !cancelled()
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -57,7 +64,7 @@ jobs:
       - name: Audit
         id: audit
         continue-on-error: true
-        run: composer audit --locked
+        run: python3 bin/monitor.py review && composer audit --locked
       - name: Major updates
         run: |
           majors=$(composer outdated --direct --major-only)

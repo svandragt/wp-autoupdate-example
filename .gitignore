@@ -5,3 +5,4 @@
 /wp-content/uploads/
 /wp-content/db.php
 /wp-content/debug.log
+__pycache__/
