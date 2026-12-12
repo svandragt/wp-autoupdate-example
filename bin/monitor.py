@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from premium import coverage
+from urgent import environment
 
 
 def read(path):
@@ -56,9 +58,15 @@ def scan():
     except (ValueError, KeyError, TypeError):
         complete = False
         issues['audit'] = 'Composer audit unavailable or incomplete. Check feed and policy errors.'
-    if subprocess.run(cmd + ['update', '--dry-run', '--no-audit', '--no-install']).returncode:
+    lock = read('composer.lock')
+    entries = read('private/plugins.json') if Path('private/plugins.json').exists() else {}
+    premium, covered = coverage(entries, {p['name']: p['version'] for p in lock['packages']})
+    issues.update(premium)
+    with environment() as env:
+        resolution = subprocess.run(cmd + ['update', '--dry-run', '--no-audit', '--no-install'], env=env)
+    if resolution.returncode:
         issues['resolution'] = 'Dependency resolution failed. Check cooldown, constraints and advisories.'
-    return {'issues': issues, 'complete': complete}
+    return {'issues': issues, 'complete': complete, 'covered': covered}
 
 
 def gh(*args):
@@ -90,6 +98,8 @@ def reconcile(report, api=gh):
             '-f', 'body=' + body)
     if report['complete']:
         for issue in current.values():
+            if not report.get('covered', True) and ('(production)' in issue['body'] or 'unmonitored' in issue['body']):
+                continue
             api('-X', 'PATCH', path + '/' + str(issue['number']), '-f', 'state=closed')
 
 

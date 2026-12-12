@@ -8,11 +8,11 @@ Every public runtime package constraint in `composer.json` uses a caret (`^`), s
 
 - **Nightly.** At 02:30 UTC, and when you select **Run workflow** for "Nightly update", the workflow runs `composer update`, `composer audit` and the [smoke tests](#run-the-smoke-tests-locally).
 - **All checks pass.** The workflow commits the new `composer.lock` to `main`. The commit message lists the changed packages.
-- **A check fails.** The workflow pushes the new lock to a branch named `auto-update/<date>-<run id>` and opens a pull request that names the failed step. `main` does not change. The same happens when `main` changes during the run, because the lock was tested against the old `main`. When `composer update` itself fails, there is no new lock, so the run only fails.
+- **A check fails.** The workflow pushes the new lock to a branch named `auto-update/<date>-<run id>` and opens a pull request that names the failed step. `main` does not change. The same happens when `main` changes during the run, because the lock was tested against the old `main`. If resolution fails without a new lock, check the independent monitor and the workflow log.
 - **Major versions.** The nightly run never installs them. Dependabot opens a pull request for each one, checked weekly, and the run summary lists them under "Major updates". Merge the pull request when you are ready.
 - **Known vulnerabilities.** `composer audit --locked` checks the lock against the [WP Sec Adv](https://github.com/typisttech/wpsecadv) feed, which republishes Wordfence data. A vulnerable version fails the run. Composer also refuses to install a vulnerable version during `composer update`.
-- **Cooldowns.** `composer update` skips versions released fewer than 3 days ago (`policy.cooldown` in `composer.json`), and Dependabot waits 7 days before it opens a pull request for a major version. To install a newer version earlier, such as an urgent fix, add the package to `policy.cooldown.ignore` and run `composer update <package>`. Remove the entry after 3 days. Without it, the next nightly run moves the package back to an older version.
-- **Two jobs.** The first job runs Composer and the test site with a read-only token. The second job runs no package code, holds the write token and pushes the lock.
+- **Cooldowns.** `composer update` skips versions released fewer than 3 days ago (`policy.cooldown` in `composer.json`), and Dependabot waits 7 days before it opens a pull request for a major version. Use the temporary security exception procedure below for urgent releases.
+- **Separate permissions.** The monitor runs first. The update job runs Composer and the test site with a read-only token. The landing job runs no package code, holds the write token and pushes the lock.
 - **Every push and pull request.** The "Test" workflow runs the same audit and smoke tests on the committed lock. Commits that the nightly workflow pushes do not start it, because GitHub does not start workflows from pushes made with the workflow token. The nightly run has already run the same checks. The pull request for a failed update gets no "Test" run either, for the same reason.
 
 Dependabot also opens pull requests that update the pinned versions of the GitHub Actions.
@@ -67,7 +67,7 @@ The smoke tests request the main site, the subsite, a page, the login form and t
 - The smoke tests catch fatal errors and white screens. They do not catch layout problems or JavaScript errors.
 - The repository has no deploy step. The example stops at a green `main`. The web server also needs the multisite rewrite rules, which `bin/router.php` shows for the test server.
 - The cooldown relies on the publication time that Packagist and WP Packages report. WP Packages dates a version when it first sees it, so a later change to an existing wordpress.org release does not restart the cooldown.
-- The cooldown also delays security fixes. When the locked version has a known vulnerability and the fixed version is inside the cooldown, `composer update` fails until the cooldown ends or you ignore the package as described above.
+- The cooldown also delays security fixes. When the locked version has a known vulnerability and the fixed version is inside the cooldown, `composer update` fails until the cooldown ends or a maintainer prepares a targeted fix as described below.
 - Many plugins ignore semantic versioning, so a caret constraint can hold back a security fix that ships in a new major version. The audit catches this only when the vulnerability is known.
 - GitHub disables scheduled workflows after 60 days without repository activity. Nightly commits count as activity only while updates keep arriving.
 
@@ -90,3 +90,43 @@ python3 bin/update-plugin.py wpsyntex/polylang-pro ~/Downloads/polylang-pro.zip
 ```
 
 You can supply a verified release timestamp using `--released 2026-01-01T12:00:00Z`. Only numeric, increasing versions with a single matching top-level directory are supported. The helper resolves in a temporary copy and rejects unrelated package changes. Review the old and new ZIP paths, inventory, composer.json and lock together. The PR summary counts file changes without printing vendor code. Require a human reviewer for vendor updates. A matching digest alone says nothing about publisher authenticity.
+
+## Premium monitoring
+
+Set `advisory_slug` in each inventory entry only after matching the vendor and product. Include a historical vulnerable version and its WP Sec Adv ID. For example, this mapping is for Gravity Forms only.
+
+```json
+{
+  "advisory_slug": "gravityforms",
+  "historical": {
+    "version": "2.9.0",
+    "id": "WPSECADV/WF/03623f00-2c3c-4590-92fe-a5eaac15b944/gravityforms"
+  }
+}
+```
+
+Composer evaluates that known exposure and the installed version in separate temporary locks. This checks that the mapping works, without guaranteeing comprehensive coverage. If coverage is unknown, set `advisory_slug` to null, subscribe to vendor notices and expect an open monitoring issue. The monitor reports incomplete coverage even when the regular Composer audit passes. A configured mapping that stops working fails candidate checks. No vendor credentials are required. For production consider hosting WP Sec Adv yourself. Dependabot may receive HTTP 403 from the public service even when Actions can reach it.
+
+## Urgent updates
+
+1. Confirm the applicable advisory and the smallest suitable fixed version with the vendor. If no fix exists, leave the issue open and assess mitigation. For a major release, review the required constraint change separately.
+2. On a review branch, add an entry to `emergency.json` as below. Use the actual publication timestamp, advisory ID and evidence link. The example is deliberately expired.
+3. Run `python3 bin/archives.py`, then `python3 bin/urgent.py fix example/package` for a public dependency. For a vendor ZIP use the replacement command with the same verified release time instead. Inspect the lock diff, run `python3 bin/urgent.py guard`, install from the lock and run `composer audit --locked`. Open a PR linking the finding. Require explicit review of the advisory, archive provenance, release time, tests and any transitive changes.
+4. The temporary Composer home permits only that package version for the first 72 hours after release. The nightly guard prevents replacing the emergency version while active. The exception expires automatically even if the record remains for review. Use the wrapper for full updates during that interval. Keep private registry credentials in COMPOSER_AUTH if needed.
+
+```json
+{
+  "example/package": {
+    "version": "1.2.3",
+    "released": "2025-01-01T12:00:00Z",
+    "advisory": "EXAMPLE-123",
+    "evidence": "https://example.org/releases/1.2.3"
+  }
+}
+```
+
+## Review controls
+
+After the workflows land on the default branch, require the `test`, `archive` and `Vendor release age` checks and human review for vendor and exception changes. Verify availability in your GitHub plan. Without enforced rules these checks are advisory. A blanket requirement for PRs also blocks direct nightly commits unless you configure a narrowly scoped automation bypass or accept the PR fallback. Never grant an updater permission to approve its own changes.
+
+The age workflow runs only trusted default-branch code. It reads PR metadata via the API. Reviewers must verify any package timestamp. Without one it uses the first GitHub push workflow timestamp for that commit, conservatively restarting the wait on a new head. A scheduled recheck runs every six hours. Fork commits without a push timestamp need a verified release date. For a release still cooling, omit the inline time until eligible or wait before resolving. Never falsify a date to satisfy Composer.

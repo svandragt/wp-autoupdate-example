@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from archives import MANIFEST, STORE, check, inventory, packages, read, verify
+from urgent import environment
 from plugin_zip import inspect, compare
 
 
@@ -47,8 +48,9 @@ def update(name, source, released):
             entry['sha256'] = hashlib.file_digest(stream, 'sha256').hexdigest()
         write(root / MANIFEST, entries)
         write(root / 'composer.json', config)
-        subprocess.run(['composer', 'update', name, '--no-plugins', '--no-scripts',
-                        '--no-install', '--no-interaction'], check=True, cwd=root)
+        with environment() as env:
+            subprocess.run(['composer', 'update', name, '--no-plugins', '--no-scripts',
+                        '--no-install', '--no-interaction'], check=True, cwd=root, env=env)
         verify(root)
         def others(path):
             lock = read(path)

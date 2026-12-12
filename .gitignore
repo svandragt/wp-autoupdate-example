@@ -6,3 +6,4 @@
 /wp-content/db.php
 /wp-content/debug.log
 __pycache__/
+!/private/composer-packages/*.zip
