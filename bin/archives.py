@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import sys
+from plugin_zip import inspect
 
 MANIFEST = Path('private/plugins.json')
 STORE = Path('private/composer-packages')
@@ -56,7 +56,9 @@ def verify(root=Path('.')):
             check(package[key] == locked[name][key], 'Lock mismatch for ' + name)
         archive = root / path
         check(archive.resolve() == root.resolve() / path and archive.is_file(), 'Missing or linked archive')
-        check(hashlib.file_digest(archive.open('rb'), 'sha256').hexdigest() == entry['sha256'], 'Digest mismatch')
+        with archive.open("rb") as stream:
+            check(hashlib.file_digest(stream, "sha256").hexdigest() == entry["sha256"], "Digest mismatch")
+        check(inspect(archive, entry)[0] == version, "Plugin header version mismatch")
     check(seen == set(entries), 'Inventory mismatch')
     check(expected == {p.relative_to(root) for p in (root / STORE).glob('*.zip')}, 'Unexpected ZIP')
     for name, package in locked.items():

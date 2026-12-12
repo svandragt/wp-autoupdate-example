@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3'
@@ -30,6 +31,9 @@ jobs:
           python3 bin/monitor.py review
       - name: Verify local archives
         run: python3 bin/archives.py
+      - name: Summarize vendor changes
+        if: github.event_name == 'pull_request'
+        run: python3 bin/archive-report.py >> "$GITHUB_STEP_SUMMARY"
       - name: Install
         run: composer install --no-interaction --no-progress
       - name: Audit

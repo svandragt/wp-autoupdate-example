@@ -80,3 +80,13 @@ The monitor checks the committed lock every six hours and before nightly updates
 Point the virtual host at `public/` only. Follow its three trusted links to the front controller, WordPress and content. Never expose the checkout itself. Deny PHP execution in uploads and exclude private/, tests/, repository metadata and build inputs from the runtime release. Keep licences outside Git. Check redistribution rights before pushing an archive. Old versions persist in Git history.
 
 Run `python3 bin/archives.py` before any Composer install or update. Use Python 3.11 or later. See tests/fixture.py for an original plugin packaged in an isolated CI checkout. The starter site contains no paid dependency. Each inline wordpress-plugin package needs an exact requirement, a versioned local ZIP, and a matching entry in private/plugins.json. A digest detects replacement after review. Verify provenance against the vendor separately.
+
+## Replacing a vendor archive
+
+From the repository root with a clean tree, download the release outside the checkout. Confirm its signature or vendor checksum when supplied. Run e.g.
+
+```sh
+python3 bin/update-plugin.py wpsyntex/polylang-pro ~/Downloads/polylang-pro.zip
+```
+
+You can supply a verified release timestamp using `--released 2026-01-01T12:00:00Z`. Only numeric, increasing versions with a single matching top-level directory are supported. The helper resolves in a temporary copy and rejects unrelated package changes. Review the old and new ZIP paths, inventory, composer.json and lock together. The PR summary counts file changes without printing vendor code. Require a human reviewer for vendor updates. A matching digest alone says nothing about publisher authenticity.
