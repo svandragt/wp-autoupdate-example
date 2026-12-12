@@ -8,7 +8,7 @@ export WP_HOME="${WP_HOME:-http://localhost:8080}"
 export WP_DEBUG=1
 export WP_ENVIRONMENT_TYPE=local # Allows the default keys in wp-config.php.
 unset WP_MULTISITE # The network constants must stay off until the network exists.
-wp() { vendor/bin/wp --url="$WP_HOME" "$@"; }
+wp() { "${WP_CLI:-vendor/bin/wp}" --url="$WP_HOME" "$@"; }
 
 rm -f wp-content/debug.log
 wp db reset --yes
