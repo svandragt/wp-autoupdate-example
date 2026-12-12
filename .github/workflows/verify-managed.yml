@@ -39,9 +39,10 @@ jobs:
             jq -e '
               add |
               (["deletion", "non_fast_forward", "pull_request"] - map(.type) == []) and
+              all(.[] | select(.type == "pull_request"); .parameters.required_approving_review_count == 0) and
               (["test (true)", "test (false)", "archive (true)", "archive (false)", "Vendor release age"] -
                 [.[] | select(.type == "required_status_checks") | .parameters |
                   select(.strict_required_status_checks_policy) | .required_status_checks[].context] == [])
             ' >/dev/null ||
-            { echo "::error::Check active main rulesets for PRs, force-push and deletion protection, and all five strict checks."; exit 1; }
+            { echo "::error::Check active main rulesets for PRs with zero required approvals, force-push and deletion protection, and all five strict checks."; exit 1; }
           echo "App token, merge settings and required main rules verified. Test a real update PR before rollout."
