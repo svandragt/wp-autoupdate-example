@@ -28,6 +28,8 @@ jobs:
         run: |
           PYTHONPATH=bin python3 -m unittest discover -s tests
           python3 bin/monitor.py review
+      - name: Verify local archives
+        run: python3 bin/archives.py
       - name: Install
         run: composer install --no-interaction --no-progress
       - name: Audit
@@ -38,3 +40,24 @@ jobs:
         run: bin/setup-test-site.sh
       - name: Smoke test
         run: tests/smoke.sh
+
+  archive:
+    runs-on: ubuntu-24.04
+    env:
+      # The MySQL service on the runner image has the root password "root".
+      DB_USER: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: composer:v2
+          coverage: none
+      - name: Test archive installation
+        run: |
+          sudo systemctl start mysql.service
+          tests/archive-install.sh

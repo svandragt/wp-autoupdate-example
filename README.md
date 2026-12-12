@@ -4,7 +4,7 @@ This template is a WordPress multisite where Composer installs all code: core, p
 
 ## How updates flow
 
-Every package constraint in `composer.json` uses a caret (`^`), so `composer update` installs minor and patch releases only.
+Every public runtime package constraint in `composer.json` uses a caret (`^`), so `composer update` installs minor and patch releases only.
 
 - **Nightly.** At 02:30 UTC, and when you select **Run workflow** for "Nightly update", the workflow runs `composer update`, `composer audit` and the [smoke tests](#run-the-smoke-tests-locally).
 - **All checks pass.** The workflow commits the new `composer.lock` to `main`. The commit message lists the changed packages.
@@ -74,3 +74,9 @@ The smoke tests request the main site, the subsite, a page, the login form and t
 ## Dependency monitoring
 
 The monitor checks the committed lock every six hours and before nightly updates. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.
+
+## Private ZIP packages
+
+Point the virtual host at `public/` only. Follow its three trusted links to the front controller, WordPress and content. Never expose the checkout itself. Deny PHP execution in uploads and exclude private/, tests/, repository metadata and build inputs from the runtime release. Keep licences outside Git. Check redistribution rights before pushing an archive. Old versions persist in Git history.
+
+Run `python3 bin/archives.py` before any Composer install or update. Use Python 3.11 or later. See tests/fixture.py for an original plugin packaged in an isolated CI checkout. The starter site contains no paid dependency. Each inline wordpress-plugin package needs an exact requirement, a versioned local ZIP, and a matching entry in private/plugins.json. A digest detects replacement after review. Verify provenance against the vendor separately.
