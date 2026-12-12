@@ -1,15 +1,15 @@
 # WordPress with automatic Composer updates
 
-This template is a WordPress multisite where Composer installs all code: core, plugins, a theme and your own plugins. A nightly GitHub Actions workflow updates the packages, tests the result and commits it when the tests pass. A bad update goes to a pull request instead of `main`.
+This template is a WordPress multisite where Composer installs all code: core, plugins, a theme and your own plugins. A nightly GitHub Actions workflow updates the packages, tests the result and commits it when the tests pass. A failed test with a changed lock opens a review PR. Check Actions for failures without a candidate lock.
 
 ## How updates flow
 
-Every public runtime package constraint in `composer.json` uses a caret (`^`), so `composer update` installs minor and patch releases only.
+The starter site uses caret constraints for direct public dependencies. Resolution can also change transitive dependencies or downgrade packages. Commercial plugins use exact versions.
 
-- **Nightly.** At 02:30 UTC, and when you select **Run workflow** for "Nightly update", the workflow runs `composer update`, `composer audit` and the [smoke tests](#run-the-smoke-tests-locally).
+- **Nightly.** At 02:30 UTC, and when you select **Run workflow** for "Nightly update", the workflow runs `python3 bin/urgent.py update`, `composer audit` and the [smoke tests](#run-the-smoke-tests-locally).
 - **All checks pass.** The workflow commits the new `composer.lock` to `main`. The commit message lists the changed packages.
 - **A check fails.** The workflow pushes the new lock to a branch named `auto-update/<date>-<run id>` and opens a pull request that names the failed step. `main` does not change. The same happens when `main` changes during the run, because the lock was tested against the old `main`. If resolution fails without a new lock, check the independent monitor and the workflow log.
-- **Major versions.** The nightly run never installs them. Dependabot opens a pull request for each one, checked weekly, and the run summary lists them under "Major updates". Merge the pull request when you are ready.
+- **Major versions.** Major releases outside the direct constraints require review. Dependabot opens a pull request for each one, checked weekly, and the run summary lists them under "Major updates". Merge the pull request when you are ready.
 - **Known vulnerabilities.** `composer audit --locked` checks the lock against the [WP Sec Adv](https://github.com/typisttech/wpsecadv) feed, which republishes Wordfence data. A vulnerable version fails the run. Composer also refuses to install a vulnerable version during `composer update`.
 - **Cooldowns.** `composer update` skips versions released fewer than 3 days ago (`policy.cooldown` in `composer.json`), and Dependabot waits 7 days before it opens a pull request for a major version. Use the temporary security exception procedure below for urgent releases.
 - **Separate permissions.** The monitor runs first. The update job runs Composer and the test site with a read-only token. The landing job runs no package code, holds the write token and pushes the lock.
@@ -29,13 +29,16 @@ On the server, let the web server user write only to `wp-content/uploads`, and l
 
 1. Select **Use this template** and create a private repository.
 2. In the new repository, go to **Settings > Actions > General > Workflow permissions** and select **Allow GitHub Actions to create and approve pull requests**. A new repository has this off, and the nightly workflow needs it to open the pull request for a failed update.
-3. Replace `acme` in `composer.json` and in `packages/acme-example` with your own vendor name.
-4. Set the environment variables that `wp-config.php` reads: `WP_HOME`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and the eight keys and salts (`AUTH_KEY` and so on). WordPress refuses to start without the keys, unless `WP_ENVIRONMENT_TYPE` is `local`. After you install the network, also set `WP_MULTISITE=1`.
+3. Enable Issues and Actions. Check the owners and dates in `advisory-reviews.json` and configure the [review controls](#review-controls).
+4. Point the web server at `public/` and allow its three links. Keep the checkout root outside the served tree.
+5. Keep the demo plugin or update the expected marker in `tests/smoke.sh` when replacing it. Regenerate and commit the lock after changing package names.
+6. Set the environment variables that `wp-config.php` reads: `WP_HOME`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and the eight keys and salts (`AUTH_KEY` and so on). WordPress refuses to start without the keys, unless `WP_ENVIRONMENT_TYPE` is `local`. After you install the network, also set `WP_MULTISITE=1`.
 
 ## Add a plugin from wordpress.org
 
 ```sh
-composer require wp-plugin/<slug>
+python3 bin/archives.py
+composer require wp-plugin/your-plugin-slug
 ```
 
 Commit `composer.json` and `composer.lock`. Composer installs the plugin into `wp-content/plugins/`. The test site activates every installed plugin for the network, so the smoke tests cover the new plugin. The same command with `wp-theme/<slug>` adds a theme. The packages come from [WP Packages](https://wp-packages.org/), which mirrors the wordpress.org directory.
@@ -44,15 +47,18 @@ Commit `composer.json` and `composer.lock`. Composer installs the plugin into `w
 
 1. Create `packages/<name>/composer.json` with `"name": "acme/<name>"`, `"type": "wordpress-plugin"` and a `"version"`.
 2. Add the plugin's main PHP file next to it.
-3. Run `composer require acme/<name>:^1.0`.
+3. Run `python3 bin/archives.py`, then `composer require acme/your-plugin-slug:^1.0` using your package name.
 
 Composer links the directory into `wp-content/plugins/<name>`, so you edit the plugin in `packages/`.
 
 ## Run the smoke tests locally
 
-You need PHP 8.3, Composer 2.11 or later, and a MySQL or MariaDB server with its `mysql` client.
+**Use a disposable database. The setup script resets it.** You need PHP 8.3 with mysqli, Python 3.11+, Composer 2.11+, Bash, curl, GNU timeout and a MySQL or MariaDB server with its `mysql` client.
 
 ```sh
+export DB_NAME=wordpress_smoke_test
+python3 bin/archives.py
+python3 bin/urgent.py guard
 composer install
 bin/setup-test-site.sh
 tests/smoke.sh
@@ -60,7 +66,7 @@ tests/smoke.sh
 
 The setup script drops and recreates the database, installs a multisite with one subsite, and starts `php -S` on `http://localhost:8080`. It prints the server's process ID, which you pass to `kill` when you finish. Set `WP_HOME` to use another address and `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME` to use another database. The defaults are `127.0.0.1`, `root`, an empty password and `wordpress`.
 
-The smoke tests request the main site, the subsite, a page, the login form and the REST API. Each must return HTTP 200 and contain an expected string. The tests also fail when `wp-content/debug.log` contains a PHP fatal error or parse error.
+The smoke tests request the main site, the subsite, a page, the login form and the REST API. Each must return HTTP 200 and contain an expected string. The tests require HTTP 403 or 404 for private fixture and lock paths on both sites. They also fail when `wp-content/debug.log` contains a PHP fatal error or parse error.
 
 ## Limits
 
@@ -69,17 +75,26 @@ The smoke tests request the main site, the subsite, a page, the login form and t
 - The cooldown relies on the publication time that Packagist and WP Packages report. WP Packages dates a version when it first sees it, so a later change to an existing wordpress.org release does not restart the cooldown.
 - The cooldown also delays security fixes. When the locked version has a known vulnerability and the fixed version is inside the cooldown, `composer update` fails until the cooldown ends or a maintainer prepares a targeted fix as described below.
 - Many plugins ignore semantic versioning, so a caret constraint can hold back a security fix that ships in a new major version. The audit catches this only when the vulnerability is known.
-- GitHub disables scheduled workflows after 60 days without repository activity. Nightly commits count as activity only while updates keep arriving.
+- Monitor scheduled runs independently. If Actions stops running, the repository cannot report its own missed checks.
 
 ## Dependency monitoring
 
-The monitor checks the committed lock every six hours and before nightly updates. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.
+The monitor checks the committed lock at 00:17, 06:17, 12:17 and 18:17 UTC and before nightly updates. A failed monitor run still allows the nightly job to try resolving a fix. The candidate must pass its own checks. Its separate reporting job needs Issues enabled and issues write permission. A finding on main stays open until a complete recheck clears it. Findings describe Git state only. Review the run summary for ignored advisories. Each ignore needs a reason in Composer and an owner and future review date in advisory-reviews.json. Reassess applicability before extending that date. An overdue review blocks candidate acceptance. Resolution failures use a dry run without plugins. Check Actions notifications for infrastructure errors that prevent reporting.
 
 ## Private ZIP packages
 
 Point the virtual host at `public/` only. Follow its three trusted links to the front controller, WordPress and content. Never expose the checkout itself. Deny PHP execution in uploads and exclude private/, tests/, repository metadata and build inputs from the runtime release. Keep licences outside Git. Check redistribution rights before pushing an archive. Old versions persist in Git history.
 
 Run `python3 bin/archives.py` before any Composer install or update. Use Python 3.11 or later. See tests/fixture.py for an original plugin packaged in an isolated CI checkout. The starter site contains no paid dependency. Each inline wordpress-plugin package needs an exact requirement, a versioned local ZIP, and a matching entry in private/plugins.json. A digest detects replacement after review. Verify provenance against the vendor separately.
+
+### First installation
+
+The replacement command needs an existing package. Follow the structure in [the fixture generator](tests/fixture.py) for the first release. Only run the generator in disposable tests.
+
+1. Put the vendor ZIP in `private/composer-packages/<slug>-<version>.zip`. Confirm its source and calculate its SHA-256.
+2. Add an inline package repository and an exact requirement to `composer.json`. Use the slug as the package name after the vendor prefix. Set the ZIP URL relative to the project root, including the leading `./`.
+3. Add the matching key in `private/plugins.json` with `slug`, `entry` (relative to the plugin directory), `plugin_name`, `vendor`, `sha256` and `advisory_slug`. See [premium monitoring](#premium-monitoring).
+4. Generate the first lock entry with `composer update vendor/slug --no-install --no-plugins --no-scripts` using the actual package name. Run `python3 bin/archives.py` before installing. Confirm the ZIP is staged alongside the metadata and lock.
 
 ## Replacing a vendor archive
 
