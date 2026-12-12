@@ -1,0 +1,4 @@
+# Replace with independent maintainers with write access on each new site.
+* @svandragt
+# Nightly, lock-only PRs use the required workflow checks.
+/composer.lock

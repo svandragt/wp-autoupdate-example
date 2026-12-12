@@ -33,6 +33,20 @@ changes=$(jq -rn --slurpfile old <(git show HEAD:composer.lock) --slurpfile new 
 echo "$changes"
 git commit --quiet -m "Update dependencies" -m "$changes" composer.lock
 
+case "${UPDATE_MODE:-direct}" in
+    direct|pr) ;;
+    *) echo "Unknown publication mode"; exit 1 ;;
+esac
+if [[ -z "$failed" && ${UPDATE_MODE:-direct} == pr ]]; then
+    branch="routine/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+    git push origin "HEAD:refs/heads/$branch"
+    url=$(gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "Routine dependency update" --body "$changes")
+    echo "$url"
+    test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+    gh pr merge "$url" --auto --merge --match-head-commit "$(git rev-parse HEAD)"
+    exit 0
+fi
+
 if [ -z "$failed" ]; then
 	# A push that is not a fast-forward fails, so a lock tested against the old branch never lands.
 	if git push origin "HEAD:$GITHUB_REF_NAME"; then

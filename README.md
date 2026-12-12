@@ -145,3 +145,16 @@ Composer evaluates that known exposure and the installed version in separate tem
 After the workflows land on the default branch, require the `test`, `archive` and `Vendor release age` checks and human review for vendor and exception changes. Verify availability in your GitHub plan. Without enforced rules these checks are advisory. A blanket requirement for PRs also blocks direct nightly commits unless you configure a narrowly scoped automation bypass or accept the PR fallback. Never grant an updater permission to approve its own changes.
 
 The age workflow runs only trusted default-branch code. It reads PR metadata via the API. Reviewers must verify any package timestamp. Without one it uses the first GitHub push workflow timestamp for that commit, conservatively restarting the wait on a new head. A scheduled recheck runs every six hours. Fork commits without a push timestamp need a verified release date. For a release still cooling, omit the inline time until eligible or wait before resolving. Never falsify a date to satisfy Composer.
+
+## Hardened publication rollout
+
+Resolution uses no scripts, plugins or installation. Separate runners validate and install the same hashed lock. Fresh and upgraded multisite checks use production dependencies with separate WP-CLI tooling. Only the publication runner can write. Origin changes, installer changes, non-routine versions and package additions/removals require review. A baseline advisory permits resolution. Missing evidence holds publication even if the candidate seems clean. The monitor records observation time, not the upstream feed generation time. For explicitly unsupported premium plugins only, coverage-exceptions.json accepts a package-keyed object with owner, mitigation and ISO review_by date. Outages on configured feeds cannot use that exception.
+
+Default direct mode preserves the original workflow. For stricter rollout in a private template copy:
+
+1. Replace the example CODEOWNERS entry with independent maintainers. Protect main against direct pushes, deletion and force updates. Require up-to-date PRs, code owner approval and the test, archive and Vendor release age checks. Confirm lock-only PRs are exempt from ownership only. Do not require a blanket approval for every PR if routine updates must merge unattended.
+2. Enable auto-merge. Restrict the dependency-publication environment to main. Install a dedicated GitHub App only here with contents and pull requests write permissions. Store UPDATE_APP_ID as a variable and UPDATE_APP_KEY as an environment secret. Give the app no rules bypass. Its PRs must trigger CI.
+3. Set repository variable UPDATE_MODE to pr only after verifying enforcement. Test routine and sensitive updates in a disposable copy. Verify a new base invalidates stale checks. A broken update opens a review PR without auto-merge. An unprotected branch is unsafe because merge requests can complete immediately.
+4. Disable Nightly update to pause publication. Keep Dependency monitor active. Review open auto-merge requests before reverting configuration. Preserve protection even if that means manual merges. Repeat this setup per site.
+
+Run tests/publication.sh for temporary local Git tests with a simulated GitHub API.

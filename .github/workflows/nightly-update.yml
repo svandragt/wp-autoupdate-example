@@ -146,6 +146,7 @@ jobs:
       - run: tests/upgrade-existing.sh
 
   land:
+    environment: dependency-publication
     needs: [resolve, validate, test]
     if: always() && !cancelled() && needs.resolve.result == 'success'
     runs-on: ubuntu-24.04
@@ -153,9 +154,19 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Issue a repository-scoped publishing token
+        if: vars.UPDATE_MODE == 'pr'
+        id: publisher
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.UPDATE_APP_ID }}
+          private-key: ${{ secrets.UPDATE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
+          token: ${{ steps.publisher.outputs.token || github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.resolve.outputs.artifact }}
@@ -174,7 +185,8 @@ jobs:
           cp "$RUNNER_TEMP/candidate/composer.lock" composer.lock
       - name: Publish verified lock or open review PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token || github.token }}
+          UPDATE_MODE: ${{ vars.UPDATE_MODE }}
           UPDATE: ${{ needs.resolve.result }}
           AUDIT: ${{ needs.validate.result }}
           SETUP: ${{ needs.test.result }}
