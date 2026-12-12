@@ -40,12 +40,23 @@ def findings(report, lock):
                     print('Ignored:', detail, record.get('ignoreReason'))
 
 
-def scan():
+def accepted(entry, today):
+    return bool(entry.get("owner") and entry.get("mitigation") and
+                datetime.date.fromisoformat(entry.get("review_by", "1970-01-01")) > today)
+
+
+def eligible(report, now):
+    age = now - datetime.datetime.fromisoformat(report["checked"])
+    return (datetime.timedelta() <= age < datetime.timedelta(hours=1)
+            and report["complete"] and report["covered"] and not report["issues"])
+
+
+def scan(candidate=False):
     issues = {}
     complete = True
     for key in review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today()):
         issues['review/' + key] = 'Exception review overdue or incomplete for ' + key
-    cmd = ['composer', '--no-plugins', '--no-scripts', '--no-interaction']
+    cmd = ['composer', '--no-cache', '--no-plugins', '--no-scripts', '--no-interaction']
     result = subprocess.run(cmd + ['audit', '--locked', '--format=json'], capture_output=True, text=True)
     print(result.stderr, file=sys.stderr)
     try:
@@ -61,12 +72,30 @@ def scan():
     lock = read('composer.lock')
     entries = read('private/plugins.json') if Path('private/plugins.json').exists() else {}
     premium, covered = coverage(entries, {p['name']: p['version'] for p in lock['packages']})
+    exceptions = read('coverage-exceptions.json')
+    accepted_names = []
+    for name, entry in entries.items():
+        if not entry.get('advisory_slug') and accepted(exceptions.get(name, {}), datetime.date.today()):
+            premium.pop('coverage/' + name, None)
+            accepted_names.append(name)
+    covered = not any(k.startswith('coverage/') for k in premium)
     issues.update(premium)
+    report = dict(issues=issues, complete=complete, covered=covered, accepted=accepted_names,
+                  checked=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  composer='unavailable' if not complete else 'affected' if any(
+                      '(production)' in msg or '(development)' in msg for msg in issues.values()
+                  ) else 'clean',
+                  premium={name: ('exception' if name in accepted_names else
+                                  'unknown' if 'coverage/' + name in premium else
+                                  'affected' if any(k.startswith(name + '/') for k in premium) else 'clean')
+                           for name in entries})
+    if candidate:
+        return report
     with environment() as env:
         resolution = subprocess.run(cmd + ['update', '--dry-run', '--no-audit', '--no-install'], env=env)
     if resolution.returncode:
         issues['resolution'] = 'Dependency resolution failed. Check cooldown, constraints and advisories.'
-    return {'issues': issues, 'complete': complete, 'covered': covered}
+    return report
 
 
 def gh(*args):
@@ -104,7 +133,11 @@ def reconcile(report, api=gh):
 
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'scan':
+    if sys.argv[1] == 'candidate':
+        report = scan(candidate=True)
+        print(json.dumps(report, indent=2))
+        sys.exit(not eligible(report, datetime.datetime.now(datetime.timezone.utc)))
+    elif sys.argv[1] == 'scan':
         try:
             data = scan()
         except Exception as error:
@@ -115,6 +148,9 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'report':
         data = read(sys.argv[2])
         reconcile(data)
+        if data['complete'] and data.get('covered') and os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
+                print('evidence=complete', file=stream)
         sys.exit(bool(data['issues']) or not data['complete'])
     else:
         sys.exit(any(review(read('composer.json'), read('advisory-reviews.json'), datetime.date.today())))

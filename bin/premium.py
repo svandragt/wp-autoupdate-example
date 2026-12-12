@@ -17,7 +17,7 @@ def probe(slug, version):
         lock = {'packages': [{'name': name, 'version': version}], 'packages-dev': []}
         Path(directory, 'composer.json').write_text(json.dumps(config))
         Path(directory, 'composer.lock').write_text(json.dumps(lock))
-        result = subprocess.run(['composer', '--no-plugins', '--no-scripts', 'audit', '--locked',
+        result = subprocess.run(['composer', '--no-cache', '--no-plugins', '--no-scripts', 'audit', '--locked',
                                  '--format=json'], cwd=directory, capture_output=True, text=True, timeout=90)
         if result.returncode not in (0, 1) or any(x in result.stderr.lower() for x in
                 ('could not', 'failed to', 'cached', 'not fully loaded')):

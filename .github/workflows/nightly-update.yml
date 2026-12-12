@@ -52,7 +52,8 @@ jobs:
           retention-days: 1
 
   validate:
-    needs: resolve
+    needs: [resolve, monitor]
+    if: always() && !cancelled() && needs.resolve.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -83,18 +84,21 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Validate without executing dependencies
+        shell: bash
+        env:
+          BASE_EVIDENCE: ${{ needs.monitor.outputs.evidence }}
         run: |
           composer --no-plugins --no-scripts validate --no-check-publish
           python3 bin/archives.py
           python3 bin/urgent.py guard
-          python3 bin/monitor.py review
-          python3 bin/premium.py
-          composer --no-plugins --no-scripts audit --locked
+          python3 bin/monitor.py candidate | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$BASE_EVIDENCE" = complete
           composer --no-plugins --no-scripts outdated --direct --major-only >> "$GITHUB_STEP_SUMMARY"
           python3 bin/candidate.py
 
   test:
     needs: [resolve, validate]
+    if: always() && !cancelled() && needs.validate.result == 'success' && needs.resolve.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
