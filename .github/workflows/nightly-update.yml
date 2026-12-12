@@ -11,30 +11,22 @@ concurrency:
   group: nightly-update
   cancel-in-progress: false
 
-# Two jobs keep the write token away from package code. "update" runs Composer, plugins and
-# WordPress with a read-only token. "land" runs no package code and holds the write token.
 jobs:
   monitor:
     uses: ./.github/workflows/monitor.yml
     permissions:
       contents: read
       issues: write
-  update:
+  resolve:
     needs: monitor
-    if: always() && !cancelled()
+    if: always() && !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
-      lock-sha: ${{ steps.update.outputs.lock-sha }}
-      update: ${{ steps.update.outcome }}
-      audit: ${{ steps.audit.outcome }}
-      setup: ${{ steps.setup.outcome }}
-      smoke: ${{ steps.smoke.outcome }}
-    env:
-      # The MySQL service on the runner image has the root password "root".
-      DB_USER: root
-      DB_PASSWORD: root
+      base: ${{ steps.lock.outputs.base }}
+      digest: ${{ steps.lock.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,50 +37,113 @@ jobs:
           extensions: mysqli
           tools: composer:v2
           coverage: none
-      - name: Verify local archives
-        run: python3 bin/archives.py
-      - name: Update
-        id: update
-        # A step output cannot change after its step ends, so the land job can check the artifact against it.
+      - id: lock
         run: |
-          python3 bin/urgent.py update --no-interaction --no-progress
           python3 bin/archives.py
-          python3 bin/premium.py
-          echo "lock-sha=$(sha256sum composer.lock | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      # Uploaded before any plugin or WordPress code runs, so that code cannot change the lock that lands.
-      # Also runs after a failed update, so the land job reports it with a message.
-      - name: Upload composer.lock
-        if: ${{ !cancelled() && hashFiles('composer.lock') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          python3 bin/urgent.py update --no-plugins --no-scripts --no-install --no-audit --no-interaction
+          echo "digest=$(sha256sum composer.lock | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "base=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: composer-lock
+          name: candidate-${{ github.run_attempt }}
           path: composer.lock
+          if-no-files-found: error
           retention-days: 1
-      # Audit, set up and smoke test carry on after a failure, so the land job can open a pull request.
-      - name: Audit
-        id: audit
-        continue-on-error: true
-        run: python3 bin/monitor.py review && composer audit --locked
-      - name: Major updates
+
+  validate:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.resolve.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Verify candidate against the original base
+        env:
+          DIGEST: ${{ needs.resolve.outputs.digest }}
+          BASE: ${{ needs.resolve.outputs.base }}
         run: |
-          majors=$(composer outdated --direct --major-only)
-          # shellcheck disable=SC2016 # The backticks are Markdown.
-          printf '### Major updates\n\n```\n%s\n```\n' "${majors:-None.}" >> "$GITHUB_STEP_SUMMARY"
-      - name: Start MySQL
-        run: sudo systemctl start mysql.service
-      - name: Set up test site
-        id: setup
-        continue-on-error: true
-        run: bin/setup-test-site.sh
-      - name: Smoke test
-        id: smoke
-        if: steps.setup.outcome == 'success'
-        continue-on-error: true
-        run: tests/smoke.sh
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$GITHUB_SHA" = "$BASE"
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test ! -L "$RUNNER_TEMP/candidate/composer.lock"
+          echo "$DIGEST  $RUNNER_TEMP/candidate/composer.lock" | sha256sum -c -
+          cp "$RUNNER_TEMP/candidate/composer.lock" composer.lock
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: composer:v2
+          coverage: none
+      - name: Validate without executing dependencies
+        run: |
+          composer --no-plugins --no-scripts validate --no-check-publish
+          python3 bin/archives.py
+          python3 bin/urgent.py guard
+          python3 bin/monitor.py review
+          python3 bin/premium.py
+          composer --no-plugins --no-scripts audit --locked
+          composer --no-plugins --no-scripts outdated --direct --major-only >> "$GITHUB_STEP_SUMMARY"
+          python3 bin/candidate.py
+
+  test:
+    needs: [resolve, validate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      DB_USER: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.resolve.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Verify candidate against the original base
+        env:
+          DIGEST: ${{ needs.resolve.outputs.digest }}
+          BASE: ${{ needs.resolve.outputs.base }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$GITHUB_SHA" = "$BASE"
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test ! -L "$RUNNER_TEMP/candidate/composer.lock"
+          echo "$DIGEST  $RUNNER_TEMP/candidate/composer.lock" | sha256sum -c -
+          cp "$RUNNER_TEMP/candidate/composer.lock" composer.lock
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: composer:v2
+          coverage: none
+      - name: Install production dependencies and separate CLI tooling
+        run: |
+          composer install --no-dev --no-interaction --no-progress
+          mkdir "$RUNNER_TEMP/tools"
+          cp composer.{json,lock} "$RUNNER_TEMP/tools"
+          cp -R packages "$RUNNER_TEMP/tools/"
+          if test -d private; then cp -R private "$RUNNER_TEMP/tools/"; fi
+          composer --working-dir="$RUNNER_TEMP/tools" install --no-interaction --no-progress
+          echo "WP_CLI=$RUNNER_TEMP/tools/vendor/bin/wp" >> "$GITHUB_ENV"
+      - run: sudo systemctl start mysql.service
+      - run: bin/setup-test-site.sh
+      - run: tests/smoke.sh
+      - run: tests/upgrade-existing.sh
 
   land:
-    needs: update
-    if: ${{ always() && needs.update.result != 'cancelled' }}
+    needs: [resolve, validate, test]
+    if: always() && !cancelled() && needs.resolve.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -97,23 +152,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: composer-lock
-          path: ${{ runner.temp }}/artifact
-      # Take only composer.lock, so the artifact cannot replace the script below or anything in .git.
-      - name: Copy composer.lock
-        if: needs.update.outputs.lock-sha != ''
+          artifact-ids: ${{ needs.resolve.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Verify candidate against the original base
         env:
-          LOCK_SHA: ${{ needs.update.outputs.lock-sha }}
+          DIGEST: ${{ needs.resolve.outputs.digest }}
+          BASE: ${{ needs.resolve.outputs.base }}
         run: |
-          echo "$LOCK_SHA  $RUNNER_TEMP/artifact/composer.lock" | sha256sum --check --strict
-          cp "$RUNNER_TEMP/artifact/composer.lock" composer.lock
-      - name: Land the update
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$GITHUB_SHA" = "$BASE"
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test ! -L "$RUNNER_TEMP/candidate/composer.lock"
+          echo "$DIGEST  $RUNNER_TEMP/candidate/composer.lock" | sha256sum -c -
+          cp "$RUNNER_TEMP/candidate/composer.lock" composer.lock
+      - name: Publish verified lock or open review PR
         env:
           GH_TOKEN: ${{ github.token }}
-          UPDATE: ${{ needs.update.outputs.update }}
-          AUDIT: ${{ needs.update.outputs.audit }}
-          SETUP: ${{ needs.update.outputs.setup }}
-          SMOKE: ${{ needs.update.outputs.smoke }}
+          UPDATE: ${{ needs.resolve.result }}
+          AUDIT: ${{ needs.validate.result }}
+          SETUP: ${{ needs.test.result }}
+          SMOKE: ${{ needs.test.result }}
         run: bin/land-update.sh

@@ -2,14 +2,18 @@
 # Exercise the candidate on a database already running the previous paid plugins.
 set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
-if [[ $GITHUB_EVENT_NAME != pull_request ]] || ! git cat-file -e HEAD^1:private/plugins.json 2>/dev/null; then
+base=HEAD
+if [[ -n ${WP_CLI:-} ]]; then
+    export DB_NAME=upgrade_test
+elif [[ $GITHUB_EVENT_NAME != pull_request ]] || ! git cat-file -e HEAD^1:private/plugins.json 2>/dev/null; then
     exit 0
 fi
-if git diff --quiet HEAD^1 HEAD -- private/ composer.json composer.lock; then
+if [[ -z ${WP_CLI:-} ]] && git diff --quiet HEAD^1 HEAD -- private/ composer.json composer.lock; then
     exit 0
 fi
+if [[ -z ${WP_CLI:-} ]]; then base=HEAD^1; fi
 previous=$(mktemp -d)
-git archive HEAD^1 | tar -x -C "$previous"
+git archive "$base" | tar -x -C "$previous"
 (
     cd "$previous"
     python3 bin/archives.py
@@ -19,19 +23,20 @@ git archive HEAD^1 | tar -x -C "$previous"
     kill "$(cat server.pid)"
 )
 python3 bin/archives.py
-composer install --no-interaction
+if [[ -z ${WP_CLI:-} ]]; then composer install --no-interaction; fi
 export WP_MULTISITE=1 WP_ENVIRONMENT_TYPE=local WP_HOME=http://localhost:8081
-vendor/bin/wp --url="$WP_HOME" core update-db --network
+"${WP_CLI:-vendor/bin/wp}" --url="$WP_HOME" core update-db --network
 php -S localhost:8081 -t public bin/router.php >"$RUNNER_TEMP/upgrade.log" 2>&1 &
 server=$!
 trap 'kill "$server"' EXIT
 sleep 1
 tests/smoke.sh
 python3 - <<'PY'
-import json
+import json, os
 from pathlib import Path
 import subprocess
-for entry in json.loads(Path('private/plugins.json').read_text()).values():
-    subprocess.run(['vendor/bin/wp', '--url=http://localhost:8081', 'plugin', 'is-active',
+manifest = Path('private/plugins.json')
+for entry in (json.loads(manifest.read_text()) if manifest.exists() else {}).values():
+    subprocess.run([os.getenv('WP_CLI', 'vendor/bin/wp'), '--url=http://localhost:8081', 'plugin', 'is-active',
                     entry['slug'], '--network'], check=True)
 PY
