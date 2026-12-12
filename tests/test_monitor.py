@@ -35,3 +35,13 @@ class Monitor(unittest.TestCase):
         self.assertEqual(api.call_count, 2)
         monitor.reconcile({'issues': {}, 'complete': True}, api)
         self.assertEqual(api.call_args.args[-1], 'state=closed')
+
+    def test_publication(self):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        clean = dict(checked=now.isoformat(), complete=True, covered=True, issues={})
+        self.assertTrue(monitor.eligible(clean, now))
+        for change in [dict(complete=False), dict(covered=False), dict(issues={'pkg': 'affected'}),
+                       dict(checked=(now - datetime.timedelta(hours=2)).isoformat())]:
+            self.assertFalse(monitor.eligible(dict(clean, **change), now))
+        self.assertFalse(monitor.accepted(dict(owner='support', mitigation='watch vendor',
+                                               review_by='2020-01-01'), now.date()))

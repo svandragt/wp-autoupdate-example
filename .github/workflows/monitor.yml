@@ -4,6 +4,9 @@ on:
     - cron: '17 */6 * * *'
   workflow_dispatch:
   workflow_call:
+    outputs:
+      evidence:
+        value: ${{ jobs.report.outputs.evidence }}
 
 permissions: {}
 jobs:
@@ -33,6 +36,8 @@ jobs:
 
   report:
     needs: scan
+    outputs:
+      evidence: ${{ steps.result.outputs.evidence }}
     concurrency: dependency-issues
     runs-on: ubuntu-24.04
     permissions:
@@ -46,10 +51,12 @@ jobs:
         with:
           name: security-report
           path: ${{ runner.temp }}/artifact
-      - name: Reconcile findings on current main
+      - id: result
+        name: Reconcile findings on current main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          python3 bin/monitor.py report "$RUNNER_TEMP/artifact/report.json"
+          report="$RUNNER_TEMP/artifact/report.json"
+          python3 bin/monitor.py report "$report"
