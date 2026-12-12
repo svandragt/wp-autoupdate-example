@@ -53,9 +53,3 @@ python3 bin/archives.py
 Supply `--released` only with a verified timestamp. Otherwise the vendor check uses the first observed push of that commit. Review the ZIP swap, digest, metadata and lock together. [WP Plugin Verifier](https://github.com/svandragt/wp-plugin-verifier#readme) provides optional additional evidence.
 
 Verify each premium mapping with a known affected release. Set `advisory_slug` and `historical` with its `id` and `version`. If unsupported, use a null slug and subscribe to vendor alerts. An exception in [coverage-exceptions.json](../coverage-exceptions.json) requires a package name, owner, mitigation and future `review_by` date.
-
-## Verify a release
-
-Use `python3 bin/release.py build /trusted/release.json` on the clean production build. Preserve that manifest outside the site. Run a trusted copy of `release.py check /trusted/release.json --root /srv/site/current` independently. Direct workflow-token pushes skip the **Release inventory** trigger. Dispatch it manually if needed.
-
-If files drift, pause updates and investigate. Restore a verified release with a compatible database backup, then recheck the site. Monitor missed runs externally.
