@@ -12,13 +12,16 @@
             "dist": {
                 "type": "path",
                 "url": "packages/acme-example",
-                "reference": "8a8b6ce6ccf659a6eaeae786a26de4ea31892b48"
+                "reference": "4aba891cbf33ff68d4e36af28119a9ef016977f7"
             },
             "require": {
                 "composer/installers": "^2.3",
                 "php": ">=8.3"
             },
             "type": "wordpress-plugin",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
             "description": "Example bespoke plugin, installed by Composer like any other plugin.",
             "transport-options": {
                 "relative": true

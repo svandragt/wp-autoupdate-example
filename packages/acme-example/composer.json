@@ -2,6 +2,7 @@
   "name": "acme/acme-example",
   "description": "Example bespoke plugin, installed by Composer like any other plugin.",
   "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
   "version": "1.0.0",
   "require": {
     "php": ">=8.3",
