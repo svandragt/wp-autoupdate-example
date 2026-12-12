@@ -17,7 +17,7 @@ jobs:
           [[ "$APP_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Set UPDATE_APP_ID to the numeric App ID."; exit 1; }
       - name: Request the same repository-scoped token as the updater
         id: publisher
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
           app-id: ${{ vars.UPDATE_APP_ID }}
           private-key: ${{ secrets.UPDATE_APP_KEY }}
