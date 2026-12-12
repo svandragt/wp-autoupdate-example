@@ -158,3 +158,11 @@ Default direct mode preserves the original workflow. For stricter rollout in a p
 4. Disable Nightly update to pause publication. Keep Dependency monitor active. Review open auto-merge requests before reverting configuration. Preserve protection even if that means manual merges. Repeat this setup per site.
 
 Run tests/publication.sh for temporary local Git tests with a simulated GitHub API.
+
+## Independent release checks
+
+For optional ZIP evidence run `python3 bin/verify-vendors.py /trusted/bin/wp-plugin-verify --registry`. Omit the flag for offline analysis. This adapter reports results only and never uploads archives.
+
+Build from a clean disposable checkout with verified archives and a production Composer install. Run `python3 bin/release.py build /trusted/release.json` once. The Release inventory workflow does this for main pushes and manual runs. Direct pushes with the workflow token suppress push workflows, so dispatch the inventory explicitly for those commits before deployment. Preserve the exact build and manifest together outside the web process. Do not rebuild dependencies on the target.
+
+Run a trusted external copy of `release.py check /trusted/release.json --root /srv/site/current` as a restricted system account and retain the JSON report outside the site. Never trust a checker or reference manifest supplied by the target. The comparison includes code, lock and symlink targets. It excludes .git, private and tests directories and ordinary upload/cache data. Executable or hidden files and selected script extensions in those mutable paths still count. Enforce no execution there independently. External links fail closed. Keep mutable logs outside the release. Restore a previous verified tree only with a compatible database backup. This template does not deploy or restore live databases.
