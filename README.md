@@ -1,6 +1,10 @@
 # WordPress starter with tested updates
 
-Start with a subdirectory multisite or set `WP_MULTISITE=false` for a single site. Composer manages WordPress, themes, local plugins and commercial ZIPs. GitHub Actions tests updates on disposable single-site and multisite installations. WordPress cannot install updates or edit code through the dashboard.
+Attackers and defenders both use [AI to find software vulnerabilities](https://cloud.google.com/blog/topics/threat-intelligence/ai-vulnerability-exploitation-initial-access). Keeping WordPress up to date can feel like a chore, especially when you need to check that each update still works with your plugins and themes.
+
+This starter takes care of the repetitive work. It checks for known vulnerabilities hourly and tests routine updates nightly, so you can focus on changes that need your judgement.
+
+Start with a subdirectory multisite or set `WP_MULTISITE=false` for a single site. Composer manages WordPress, themes, local plugins and commercial ZIPs. GitHub Actions tests updates on fresh and existing installations in both modes. WordPress cannot install updates or edit code through the dashboard.
 
 **Automation stops at `main`.** Connect your own deployment, backups and monitoring before relying on this for a live site.
 
