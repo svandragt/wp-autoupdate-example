@@ -48,3 +48,11 @@ Review major versions and vendor ZIPs yourself. Check **Issues** for unresolved 
 - **Bespoke plugins** — Keep custom plugins alongside the site in `packages/` and install them through Composer.
 - **Dashboard restrictions** — WordPress disables built-in code editors and installers so the web server can run without write access to application code.
 - **Separate public directory** — Serving only `public/` keeps private plugin archives and Composer files outside the web root.
+
+## Security
+
+[Report a vulnerability privately](SECURITY.md).
+
+## Licence
+
+This template and its example plugins are licensed under the [GNU General Public License v2.0 or later](LICENSE). Third-party packages retain their own licences.

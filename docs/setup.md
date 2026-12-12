@@ -4,7 +4,7 @@
 
 1. Create a private repository from the template. Keep `main` as the default branch. Enable Issues and Actions.
 2. Under **Settings → Secrets and variables → Actions → Variables**, set `PAUSE_UPDATES=true` during setup. Monitoring continues.
-3. Replace the example owner in [CODEOWNERS](../.github/CODEOWNERS). Review [advisory exceptions](../advisory-reviews.json) and assign each to a maintainer. Subscribe to issue and workflow notifications. Replace the example vendor and plugin names when customising the site, and update the marker in the smoke tests.
+3. Update the security contact in [SECURITY.md](../SECURITY.md). Replace the example owner in [CODEOWNERS](../.github/CODEOWNERS). Review [advisory exceptions](../advisory-reviews.json) and assign each to a maintainer. Subscribe to issue and workflow notifications. Replace the example vendor and plugin names when customising the site, and update the marker in the smoke tests.
 4. For default direct publication, enable **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests**. This combined permission allows approvals too. The workflow only needs to open PRs.
 5. Run **Dependency monitor** manually. Resolve missing evidence before unpausing. Choose direct publication or configure managed mode below.
 
@@ -16,6 +16,10 @@ Use this for a solo maintainer who wants enforced checks without needing a secon
 2. Enable auto-merge and merge commits in repository settings. Create a dedicated GitHub App with **Contents** and **Pull requests** read/write permissions. Install it only on this repository. Give it no ruleset bypass.
 3. Create the `dependency-publication` environment, restricted to `main`. Store the App private key as environment secret `UPDATE_APP_KEY`. Set repository variables `UPDATE_APP_ID` to its numeric App ID and `UPDATE_MODE=pr`.
 4. GitHub templates do not copy these settings. Test on a disposable copy first. Remove `PAUSE_UPDATES`, run **Nightly update**, and confirm a lock-only PR triggers checks. Verify a failing check prevents merging. With zero approvals, manual review of sensitive edits remains your responsibility.
+
+## Optional content directory
+
+Keep `wp-content` or run `python3 bin/rename-content.py app` in a fresh checkout before installing dependencies. This changes the folder and URL together. Review and commit the changes, including the new public link and hidden `.gitkeep`. Use the chosen path in hosting rules for uploads.
 
 ## Local smoke test
 
@@ -42,4 +46,4 @@ Serve only `public/` and allow its three links. Configure subdirectory multisite
 
 Set `WP_HOME`, the four `DB_*` values and eight unique keys and salts listed in [wp-config.php](../wp-config.php). For a new network, use `WP_MULTISITE=false` during the initial network installation, then remove that override. Never use the test installer on a live site.
 
-Build from the reviewed lock with `composer install --no-dev --no-interaction` after archive verification. Test database restoration and rollback before enabling deployments. For optional runtime checks, follow [WP Managed Health](https://github.com/svandragt/wp-managed-health#readme).
+Build from the reviewed lock with `composer install --no-dev --no-interaction` after archive verification. Test database restoration and rollback before enabling deployments.

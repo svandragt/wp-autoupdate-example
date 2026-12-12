@@ -2,6 +2,7 @@
   "name": "acme/wp-autoupdate-example",
   "description": "WordPress multisite where Composer owns all code and a nightly workflow updates it.",
   "type": "project",
+  "license": "GPL-2.0-or-later",
   "repositories": [
     {
       "name": "wp-packages",

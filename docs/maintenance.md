@@ -50,7 +50,7 @@ python3 bin/update-plugin.py wpsyntex/polylang-pro ~/Downloads/polylang-pro.zip
 python3 bin/archives.py
 ```
 
-Supply `--released` only with a verified timestamp. Otherwise the vendor check uses the first observed push of that commit. Review the ZIP swap, digest, metadata and lock together. [WP Plugin Verifier](https://github.com/svandragt/wp-plugin-verifier#readme) provides optional additional evidence.
+Supply `--released` only with a verified timestamp. Otherwise the vendor check uses the first observed push of that commit. Review the ZIP swap, digest, metadata and lock together.
 
 Verify each premium mapping with a known affected release. Set `advisory_slug` and `historical` with its `id` and `version`. If unsupported, use a null slug and subscribe to vendor alerts. An exception in [coverage-exceptions.json](../coverage-exceptions.json) requires a package name, owner, mitigation and future `review_by` date.
 
