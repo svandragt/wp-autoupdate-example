@@ -53,6 +53,17 @@ Review major versions and vendor ZIPs yourself. Check **Issues** for unresolved 
 - **Dashboard restrictions** — WordPress disables built-in code editors and installers so the web server can run without write access to application code.
 - **Separate public directory** — Serving only `public/` keeps private plugin archives and Composer files outside the web root.
 
+## Built on
+
+- **[WordPress](https://wordpress.org/)** — The content management system at the heart of the template.
+- **[Composer](https://getcomposer.org/)** — Dependency management, reproducible installs and release cooldowns.
+- **[Roots](https://roots.io/)** — Composer packages for WordPress core and its installer.
+- **[WP Packages](https://wp-packages.org/)** — Composer packages for WordPress.org plugins and themes.
+- **[WP Sec Adv](https://github.com/typisttech/wpsecadv)** — WordPress vulnerability advisories for Composer.
+- **[WP-CLI](https://wp-cli.org/)** — Automated WordPress installation and upgrade testing.
+- **[GitHub Actions](https://github.com/features/actions)** — Scheduled updates and automated testing.
+- **[Dependabot](https://github.com/dependabot)** — Major Composer upgrades and GitHub Actions updates.
+
 ## Security
 
 [Report a vulnerability privately](SECURITY.md).
