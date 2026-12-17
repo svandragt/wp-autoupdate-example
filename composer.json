@@ -31,7 +31,7 @@
   ],
   "require": {
     "php": ">=8.3",
-    "composer/installers": "^2.3",
+    "composer/installers": "^2.4",
     "roots/wordpress": "^6.9",
     "wp-plugin/classic-editor": "^1.6",
     "wp-theme/twentytwentyfive": "^1.2",
