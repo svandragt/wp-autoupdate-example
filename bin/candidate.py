@@ -16,7 +16,8 @@ def reasons(old, new):
             yield name + ': package added or removed'
             continue
         a, b = old[name], new[name]
-        if a == b:
+        if {key: value for key, value in a.items() if key != 'published-time'} == {
+                key: value for key, value in b.items() if key != 'published-time'}:
             continue
         if a['type'] == 'composer-plugin' or a['type'] != b['type']:
             yield name + ': installer or type changed'
